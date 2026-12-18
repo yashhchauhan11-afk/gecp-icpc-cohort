@@ -1,0 +1,23 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "handle": "aarav_cp",
+      "rating": 1350,
+      "maxRating": 1410,
+      "organization": "GECP-ICPC"
+    },
+    {
+      "handle": "Priya_CF",
+      "rating": 1020,
+      "maxRating": 1050,
+      "organization": "GECP-ICPC"
+    },
+    {
+      "handle": "rohan_unverified",
+      "rating": 1200,
+      "maxRating": 1200,
+      "organization": "Other College"
+    }
+  ]
+}

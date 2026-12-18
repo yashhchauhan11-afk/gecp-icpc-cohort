@@ -1,0 +1,74 @@
+name: Sync Cohort Data
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-data
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run sync script
+        run: python scripts/sync.py
+
+      - name: Commit public/data.json if content changed
+        run: |
+          python - <<'EOF'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          new_path = Path("public/data.json")
+          new_data = json.loads(new_path.read_text(encoding="utf-8"))
+          new_data.pop("generatedAt", None)
+
+          head = subprocess.run(
+              ["git", "show", "HEAD:public/data.json"],
+              capture_output=True,
+              text=True,
+          )
+          changed = True
+          if head.returncode == 0 and head.stdout.strip():
+              old_data = json.loads(head.stdout)
+              old_data.pop("generatedAt", None)
+              changed = old_data != new_data
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"changed={'true' if changed else 'false'}\n")
+          EOF
+        id: diff
+
+      - name: Push updated data.json
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data.json
+          git commit -m "chore: sync cohort data"
+          git push
+
+      - name: Restore unchanged data.json
+        if: steps.diff.outputs.changed != 'true'
+        run: git checkout -- public/data.json || true

@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-18T18:20:00Z",
+  "season": {
+    "start": "2027-01-01",
+    "end": "2027-06-30",
+    "weeksCounted": 0
+  },
+  "members": [],
+  "squads": [],
+  "meta": {
+    "syncOk": true,
+    "failedHandles": []
+  }
+}

@@ -59,6 +59,7 @@ On any API failure for a member, keep that member's previous values and list the
 Member sets their Codeforces profile Organization field to `GECP-ICPC`. Sync reads it with `user.info` (batch all handles in one call, semicolon separated). Once seen, store `verified: true` with the date and never require it again. Unverified handles are never shown. Only the account owner can edit their own profile, so this proves control.
 
 ## Scoring (all constants in `config/scoring.json`, tunable)
+- "This week" league and balloons work for any recent week, including before 2027-01-01. Only the Season score uses season dates.
 - Weeks are Monday to Sunday, IST. Season: 2027-01-01 to 2027-06-30.
 - Quality solve: unique problem, verdict OK, problem rating >= max(800, member current rating minus 200). Unrated problems are ignored. Count at most 10 quality solves per week.
 - Active week: >= 5 quality solves, or one rated contest that week. Weeks in `exam-weeks.json` are removed from the denominator.

@@ -1,0 +1,428 @@
+"""Pytest suite for scoring, IST week boundaries, CSV parsing, and Codeforces sync."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts.scoring import (
+    IST,
+    balloon_band,
+    compute_member_metrics,
+    counted_season_weeks,
+    quality_floor,
+    season_week_starts,
+    submission_cutoff_ts,
+    week_start_for_ts,
+    weekly_league_points,
+)
+from scripts.sync import (
+    CodeforcesClient,
+    FixtureClient,
+    parse_members_csv,
+    sync_data,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+SCORING_CFG = json.loads((ROOT / "config" / "scoring.json").read_text(encoding="utf-8"))
+
+
+def ts_ist(year: int, month: int, day: int, hour: int = 12, minute: int = 0) -> int:
+    return int(datetime(year, month, day, hour, minute, tzinfo=IST).timestamp())
+
+
+def make_sub(
+    sub_id: int,
+    contest_id: int,
+    index: str,
+    rating: int | None,
+    ts: int,
+    *,
+    verdict: str = "OK",
+    participant_type: str = "PRACTICE",
+) -> dict[str, Any]:
+    problem: dict[str, Any] = {"contestId": contest_id, "index": index, "name": f"P{contest_id}{index}"}
+    if rating is not None:
+        problem["rating"] = rating
+    return {
+        "id": sub_id,
+        "creationTimeSeconds": ts,
+        "verdict": verdict,
+        "author": {"participantType": participant_type},
+        "problem": problem,
+    }
+
+
+def test_ist_week_boundaries_around_midnight() -> None:
+    # Sunday 2027-01-03 23:59:59 IST (= 18:29:59 UTC) belongs to week starting 2026-12-28.
+    sun_late = int(datetime(2027, 1, 3, 23, 59, 59, tzinfo=IST).timestamp())
+    # Monday 2027-01-04 00:00:00 IST (= 2027-01-03 18:30:00 UTC) starts week 2027-01-04.
+    mon_early = int(datetime(2027, 1, 4, 0, 0, 0, tzinfo=IST).timestamp())
+
+    assert week_start_for_ts(sun_late) == "2026-12-28"
+    assert week_start_for_ts(mon_early) == "2027-01-04"
+
+
+def test_counted_season_weeks_excludes_exam_weeks_and_preseason() -> None:
+    s_start = date(2027, 1, 1)
+    s_end = date(2027, 6, 30)
+    exam = {date(2027, 1, 11)}
+
+    assert counted_season_weeks(s_start, s_end, exam, date(2026, 12, 20)) == []
+
+    # Up to 2027-01-18: Mondays 2026-12-28, 2027-01-04, 2027-01-11 (exam), 2027-01-18 -> 3 counted.
+    counted = counted_season_weeks(s_start, s_end, exam, date(2027, 1, 18))
+    assert counted == [date(2026, 12, 28), date(2027, 1, 4), date(2027, 1, 18)]
+
+    all_weeks = season_week_starts(s_start, s_end)
+    assert all_weeks[0] == date(2026, 12, 28)
+    assert all_weeks[-1] == date(2027, 6, 28)
+
+
+def test_quality_floor_and_balloon_bands() -> None:
+    assert quality_floor(None, SCORING_CFG) == 800
+    assert quality_floor(900, SCORING_CFG) == 800
+    assert quality_floor(1350, SCORING_CFG) == 1150
+
+    assert balloon_band(800, SCORING_CFG) == 0
+    assert balloon_band(1000, SCORING_CFG) == 1
+    assert balloon_band(1200, SCORING_CFG) == 2
+    assert balloon_band(1400, SCORING_CFG) == 3
+    assert balloon_band(1700, SCORING_CFG) == 4
+    assert balloon_band(1800, SCORING_CFG) == 5
+
+
+def test_recent_preseason_week_populates_balloons_and_league_without_season_score() -> None:
+    subs = [
+        make_sub(1, 2050, "A", 1200, ts_ist(2026, 12, 7, 12), participant_type="CONTESTANT"),
+        make_sub(2, 2050, "B", 1300, ts_ist(2026, 12, 14, 10), participant_type="PRACTICE"),
+        make_sub(3, 2050, "C", 1500, ts_ist(2026, 12, 18, 20), participant_type="PRACTICE"),
+        # Below floor for rating 1350 (floor=1150) -> ignored:
+        make_sub(4, 2051, "A", 800, ts_ist(2026, 12, 18, 21), participant_type="PRACTICE"),
+        # Unrated -> ignored:
+        make_sub(5, 2051, "B", None, ts_ist(2026, 12, 18, 22), participant_type="PRACTICE"),
+    ]
+    ratings = [
+        {"contestId": 2050, "ratingUpdateTimeSeconds": ts_ist(2026, 12, 7, 12)},
+    ]
+
+    metrics = compute_member_metrics(
+        handle="aarav_cp",
+        member_rating=1350,
+        submissions=subs,
+        rating_history=ratings,
+        season_start=date(2027, 1, 1),
+        season_end=date(2027, 6, 30),
+        exam_weeks=set(),
+        mock_scores={"aarav_cp": 12},
+        scoring=SCORING_CFG,
+        as_of=date(2026, 12, 18),
+    )
+
+    assert len(metrics["weeks"]) == 2
+    w_dec14 = next(w for w in metrics["weeks"] if w["start"] == "2026-12-14")
+    assert w_dec14["solves"] == 2
+    assert w_dec14["upsolves"] == 2
+    assert w_dec14["balloons"] == [3, 4]
+    assert weekly_league_points(w_dec14["solves"], w_dec14["contests"], w_dec14["upsolves"], SCORING_CFG) == 6
+
+    # Before 2027-01-01, season components (except manual mock) stay 0.0.
+    assert metrics["score"]["consistency"] == 0.0
+    assert metrics["score"]["contests"] == 0.0
+    assert metrics["score"]["growth"] == 0.0
+    assert metrics["score"]["mock"] == 12.0
+
+
+def test_season_scoring_cap_upsolves_growth_exam_weeks_and_streak() -> None:
+    s_start = date(2027, 1, 1)
+    s_end = date(2027, 6, 30)
+    exam_weeks = {date(2027, 1, 18)}  # Week 4 excluded from consistency & streak break.
+
+    subs: list[dict[str, Any]] = []
+    sub_id = 1
+    # First 4 weeks: 12 quality solves in week 1 (capped at 10!) at rating 900, plus 5 in week 2 at 1000.
+    # Total in first 4 weeks >= 8 solves (10 + 5 = 15 solves), median ~ 900.
+    for i in range(12):
+        subs.append(make_sub(sub_id, 3001, f"P{i}", 900, ts_ist(2027, 1, 2, 10 + i // 2, (i % 2) * 10)))
+        sub_id += 1
+    # Duplicate solve of 3001-P0 later -> must not double count.
+    subs.append(make_sub(sub_id, 3001, "P0", 900, ts_ist(2027, 1, 5, 10)))
+    sub_id += 1
+
+    # Week of 2027-01-04 (5 solves at 1000).
+    for i in range(5):
+        subs.append(make_sub(sub_id, 3002, f"Q{i}", 1000, ts_ist(2027, 1, 5, 12, i)))
+        sub_id += 1
+
+    # Week of 2027-02-08 and 2027-02-15 (latest 4 weeks relative to 2027-02-20): 10 solves at 1300 (upsolves from 4001).
+    for i in range(10):
+        day = 9 if i < 5 else 16
+        subs.append(
+            make_sub(
+                sub_id,
+                4001,
+                f"R{i}",
+                1300,
+                ts_ist(2027, 2, day, 15, i),
+                participant_type="PRACTICE",
+            )
+        )
+        sub_id += 1
+
+    # Unrelated contest PRACTICE solve (not participated) -> NOT counted as upsolve.
+    subs.append(make_sub(sub_id, 9999, "Z", 1300, ts_ist(2027, 2, 17, 15), participant_type="PRACTICE"))
+
+    ratings = [
+        {"contestId": 4001, "ratingUpdateTimeSeconds": ts_ist(2027, 1, 12, 20)},  # Week 2027-01-11 active via contest
+        {"contestId": 4002, "ratingUpdateTimeSeconds": ts_ist(2027, 1, 26, 20)},  # Week 2027-01-25 active via contest
+        {"contestId": 4003, "ratingUpdateTimeSeconds": ts_ist(2027, 2, 2, 20)},   # Week 2027-02-01 active via contest
+    ]
+
+    # Elapsed season weeks from 2026-12-28 through 2027-02-15 = 8 weeks; 1 exam week -> 7 counted weeks.
+    # Active counted weeks: 12-28 (10 solves), 01-04 (5 solves), 01-11 (contest), 01-25 (contest),
+    # 02-01 (contest), 02-08 (5 solves), 02-15 (5 solves) = all 7!
+    metrics = compute_member_metrics(
+        handle="aarav_cp",
+        member_rating=1000,
+        submissions=subs,
+        rating_history=ratings,
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=exam_weeks,
+        mock_scores={"aarav_cp": 10.0},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 2, 20),
+    )
+
+    # First week capped at 10 solves:
+    w0 = next(w for w in metrics["weeks"] if w["start"] == "2026-12-28")
+    assert w0["solves"] == 10
+    assert len(w0["balloons"]) == 10
+
+    assert metrics["streakWeeks"] == 7
+    assert metrics["score"]["consistency"] == 40.0
+    # 3 rated contests (/10 * 15 = 4.5) + 10 upsolves (/20 * 10 = 5.0) => 9.5
+    assert metrics["score"]["contests"] == 9.5
+    # Growth: latest median 1300 - first median 900 = 400 => 20.0
+    assert metrics["score"]["growth"] == 20.0
+    assert metrics["score"]["mock"] == 10.0
+    assert metrics["score"]["total"] == 79.5
+
+
+def test_growth_requires_8_solves_on_both_sides() -> None:
+    subs = [
+        make_sub(i + 1, 5000, f"A{i}", 900, ts_ist(2027, 1, 2, 10 + i))
+        for i in range(7)  # Only 7 solves (< 8)
+    ] + [
+        make_sub(100 + i, 5001, f"B{i}", 1400, ts_ist(2027, 2, 15, 10 + i))
+        for i in range(8)
+    ]
+    metrics = compute_member_metrics(
+        handle="test_user",
+        member_rating=1000,
+        submissions=subs,
+        rating_history=[],
+        season_start=date(2027, 1, 1),
+        season_end=date(2027, 6, 30),
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 2, 20),
+    )
+    assert metrics["score"]["growth"] == 0.0
+
+
+def test_csv_consent_and_handle_normalization() -> None:
+    csv_text = (ROOT / "tests" / "fixtures" / "members.sample.csv").read_text(encoding="utf-8")
+    parsed = parse_members_csv(csv_text)
+    assert [m["handle"] for m in parsed] == ["aarav_cp", "priya_cf", "rohan_unverified"]
+
+
+def test_offline_fixture_sync_and_verification_persistence(tmp_path: Path) -> None:
+    # Copy config and fixtures into isolated tmp_path so tests never touch repo public/data.json.
+    (tmp_path / "config").mkdir()
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
+        (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "tests" / "fixtures" / "members.sample.csv").write_text(
+        (ROOT / "tests" / "fixtures" / "members.sample.csv").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+
+    client = FixtureClient(ROOT / "tests" / "fixtures")
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 18),
+        now_utc=datetime(2026, 12, 18, 18, 0, tzinfo=timezone.utc),
+    )
+
+    assert payload["meta"] == {"syncOk": True, "failedHandles": []}
+    # rohan_unverified is excluded; aarav_cp and priya_cf (lowercased) are included.
+    assert [m["handle"] for m in payload["members"]] == ["aarav_cp", "priya_cf"]
+    assert payload["members"][0]["verified"] is True
+    assert payload["members"][0]["verifiedOn"] == "2026-12-18"
+
+    # Persist data.json and confirm a verified member remains verified even if organization later changes.
+    (tmp_path / "public").mkdir()
+    (tmp_path / "public" / "data.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    class ChangedOrgClient(FixtureClient):
+        def fetch_users_info(self, handles: list[str]):
+            users, invalid, failed = super().fetch_users_info(handles)
+            users["aarav_cp"]["organization"] = "Changed Org"
+            return users, invalid, failed
+
+    payload2 = sync_data(
+        root_dir=tmp_path,
+        client=ChangedOrgClient(ROOT / "tests" / "fixtures"),
+        as_of=date(2026, 12, 20),
+        now_utc=datetime(2026, 12, 20, 18, 0, tzinfo=timezone.utc),
+    )
+    aarav2 = next(m for m in payload2["members"] if m["handle"] == "aarav_cp")
+    assert aarav2["verified"] is True
+    assert aarav2["verifiedOn"] == "2026-12-18"
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, payload: dict[str, Any]) -> None:
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self) -> dict[str, Any]:
+        return self._payload
+
+
+class _FakeSession:
+    def __init__(self, responder) -> None:
+        self.responder = responder
+        self.calls: list[str] = []
+
+    def get(self, url: str, timeout: float = 20.0) -> _FakeResponse:
+        self.calls.append(url)
+        return self.responder(url, len(self.calls))
+
+
+def test_user_info_batch_fallback_and_bad_handle_marking() -> None:
+    sleeps: list[float] = []
+    clock = [0.0]
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_sleep(sec: float) -> None:
+        sleeps.append(sec)
+        clock[0] += sec
+
+    def responder(url: str, _idx: int) -> _FakeResponse:
+        if "handles=aarav_cp%3Bbad_handle" in url:
+            return _FakeResponse(400, {"status": "FAILED", "comment": "handles: User with handle bad_handle not found"})
+        if "handles=aarav_cp" in url:
+            return _FakeResponse(200, {"status": "OK", "result": [{"handle": "Aarav_CP", "organization": "GECP-ICPC", "rating": 1300}]})
+        return _FakeResponse(400, {"status": "FAILED", "comment": "handles: User with handle bad_handle not found"})
+
+    client = CodeforcesClient(
+        session=_FakeSession(responder),
+        sleep_fn=fake_sleep,
+        monotonic_fn=fake_monotonic,
+    )
+    users, invalid, failed = client.fetch_users_info(["aarav_cp", "bad_handle"])
+
+    assert "aarav_cp" in users
+    assert invalid == {"bad_handle"}
+    assert failed == set()
+    # At least 2.1s rate limit enforced between calls.
+    assert all(s >= 2.1 for s in sleeps)
+
+
+def test_user_status_stops_at_cutoff_and_retries_503_and_call_limit() -> None:
+    sleeps: list[float] = []
+    clock = [0.0]
+    cutoff = submission_cutoff_ts(date(2027, 1, 1), date(2026, 12, 18), 4)
+    old_ts = cutoff - 3600
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_sleep(sec: float) -> None:
+        sleeps.append(sec)
+        clock[0] += sec
+
+    attempt_counter = {"n": 0}
+
+    def responder(url: str, _idx: int) -> _FakeResponse:
+        attempt_counter["n"] += 1
+        if attempt_counter["n"] == 1:
+            return _FakeResponse(503, {"status": "FAILED", "comment": "Service unavailable"})
+        if attempt_counter["n"] == 2:
+            return _FakeResponse(200, {"status": "FAILED", "comment": "Call limit exceeded"})
+        if "from=1&" in url:
+            return _FakeResponse(
+                200,
+                {
+                    "status": "OK",
+                    "result": [
+                        make_sub(10, 2050, "A", 1200, cutoff + 100),
+                        make_sub(9, 2050, "B", 1200, cutoff + 50),
+                    ],
+                },
+            )
+        return _FakeResponse(
+            200,
+            {
+                "status": "OK",
+                "result": [
+                    make_sub(8, 2050, "C", 1200, cutoff + 10),
+                    make_sub(7, 2049, "A", 1200, old_ts),
+                ],
+            },
+        )
+
+    client = CodeforcesClient(
+        session=_FakeSession(responder),
+        sleep_fn=fake_sleep,
+        monotonic_fn=fake_monotonic,
+    )
+    subs = client.fetch_user_status("aarav_cp", cutoff, page_size=2)
+    assert [s["id"] for s in subs] == [10, 9, 8]
+    assert len(sleeps) >= 3
+    assert all(s >= 2.1 for s in sleeps)
+
+
+def test_sync_preserves_old_member_data_on_failure(tmp_path: Path) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "public").mkdir()
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
+        (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "tests" / "fixtures" / "members.sample.csv").write_text(
+        (ROOT / "tests" / "fixtures" / "members.sample.csv").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+
+    good_client = FixtureClient(ROOT / "tests" / "fixtures")
+    initial = sync_data(root_dir=tmp_path, client=good_client, as_of=date(2026, 12, 18))
+    (tmp_path / "public" / "data.json").write_text(json.dumps(initial), encoding="utf-8")
+
+    class FailingStatusClient(FixtureClient):
+        def fetch_user_status(self, handle: str, cutoff_ts: int):
+            if handle == "aarav_cp":
+                from scripts.sync import CodeforcesError
+                raise CodeforcesError("503 after retries", retryable=True)
+            return super().fetch_user_status(handle, cutoff_ts)
+
+    after_fail = sync_data(
+        root_dir=tmp_path,
+        client=FailingStatusClient(ROOT / "tests" / "fixtures"),
+        as_of=date(2026, 12, 19),
+    )
+
+    assert after_fail["meta"] == {"syncOk": False, "failedHandles": ["aarav_cp"]}
+    assert len(after_fail["members"]) == 2
+    old_aarav = next(m for m in initial["members"] if m["handle"] == "aarav_cp")
+    kept_aarav = next(m for m in after_fail["members"] if m["handle"] == "aarav_cp")
+    assert kept_aarav == old_aarav
