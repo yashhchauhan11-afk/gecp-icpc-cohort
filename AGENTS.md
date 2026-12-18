@@ -20,7 +20,8 @@ Owner: Yash Chauhan.
 9. Publish only positive or neutral signals about members. No labels like "inactive", "ghosting" or "procrastinating". No language statistics. No private data.
 
 ## Stack
-- Vite, React, TypeScript, Tailwind. React Router with a static-host fallback so deep links work (`public/_redirects` for Pages; `assets.not_found_handling = "single-page-application"` if the project is Workers static assets).
+- Vite, React, TypeScript, Tailwind, React Router. This is a Workers static-assets project. Never create `public/_redirects`; the SPA fallback lives in `wrangler.jsonc` (`assets.not_found_handling = "single-page-application"`).
+
 - Fonts self-hosted through `@fontsource-variable/bricolage-grotesque` (headings) and `@fontsource-variable/instrument-sans` (body). No Google Fonts requests.
 - Sync: Python 3.12, `requests`, `pytest`. Workflow `.github/workflows/sync.yml`.
 - Tests: Playwright smoke tests (every route loads, no console errors) and pytest for scoring.
