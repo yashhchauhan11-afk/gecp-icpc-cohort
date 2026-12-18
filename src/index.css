@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1320;
+  --surface: #151C2E;
+  --line: #263049;
+  --text: #EAEFF8;
+  --muted: #93A0B8;
+  --focus: #7AA2FF;
+  --btn-primary-bg: #1B253E;
+  --btn-primary-text: #EAEFF8;
+  --btn-primary-border: #7AA2FF;
+  --btn-primary-hover: #243152;
+  --balloon-0: #FF5A5F;
+  --balloon-1: #FFB020;
+  --balloon-2: #35C58B;
+  --balloon-3: #4C8DFF;
+  --balloon-4: #B084FF;
+  --balloon-5: #FF7AC8;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F5F6FA;
+  --surface: #FFFFFF;
+  --line: #DDE1EC;
+  --text: #141A2B;
+  --muted: #5B667F;
+  --focus: #7AA2FF;
+  --btn-primary-bg: #141A2B;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-border: #141A2B;
+  --btn-primary-hover: #222C47;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-heading {
+    font-family: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid var(--btn-primary-border);
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  padding: 0.5625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.btn-primary:hover {
+  background-color: var(--btn-primary-hover);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--text);
+  padding: 0.5625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.btn-secondary:hover {
+  border-color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
