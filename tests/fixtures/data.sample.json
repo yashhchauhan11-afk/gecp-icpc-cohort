@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-19T15:30:00Z",
+  "season": {
+    "start": "2027-01-01",
+    "end": "2027-06-30",
+    "weeksCounted": 4
+  },
+  "members": [
+    {
+      "handle": "aarav_cp",
+      "name": "Aarav Patel",
+      "year": "2nd Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 1410,
+      "maxRating": 1485,
+      "weeks": [
+        {
+          "start": "2026-12-07",
+          "solves": 5,
+          "contests": 1,
+          "upsolves": 1,
+          "balloons": [1, 2, 2, 3, 3]
+        },
+        {
+          "start": "2026-12-14",
+          "solves": 6,
+          "contests": 1,
+          "upsolves": 2,
+          "balloons": [0, 1, 2, 3, 3, 4]
+        },
+        {
+          "start": "2027-01-04",
+          "solves": 7,
+          "contests": 1,
+          "upsolves": 2,
+          "balloons": [1, 2, 3, 3, 4, 4, 5]
+        }
+      ],
+      "streakWeeks": 3,
+      "badges": ["Verified", "3-week streak", "Contest starter"],
+      "score": {
+        "consistency": 40.0,
+        "contests": 12.5,
+        "growth": 14.0,
+        "mock": 12.0,
+        "total": 78.5
+      }
+    },
+    {
+      "handle": "priya_cf",
+      "name": "Priya Shah",
+      "year": "3rd Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 1190,
+      "maxRating": 1240,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 5,
+          "contests": 1,
+          "upsolves": 1,
+          "balloons": [1, 2, 2, 3, 4]
+        }
+      ],
+      "streakWeeks": 1,
+      "badges": ["Verified", "Contest starter"],
+      "score": {
+        "consistency": 30.0,
+        "contests": 10.0,
+        "growth": 8.0,
+        "mock": 11.0,
+        "total": 59.0
+      }
+    },
+    {
+      "handle": "kabir_mehta",
+      "name": "Kabir Mehta",
+      "year": "2nd Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 1050,
+      "maxRating": 1120,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 8,
+          "contests": 0,
+          "upsolves": 1,
+          "balloons": [0, 0, 1, 1, 2, 2, 2, 3]
+        }
+      ],
+      "streakWeeks": 1,
+      "badges": ["Verified"],
+      "score": {
+        "consistency": 30.0,
+        "contests": 4.0,
+        "growth": 6.0,
+        "mock": 9.0,
+        "total": 49.0
+      }
+    },
+    {
+      "handle": "dev_patel",
+      "name": "Dev Patel",
+      "year": "1st Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 980,
+      "maxRating": 1010,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 6,
+          "contests": 0,
+          "upsolves": 2,
+          "balloons": [0, 1, 1, 1, 2, 2]
+        }
+      ],
+      "streakWeeks": 1,
+      "badges": ["Verified"],
+      "score": {
+        "consistency": 20.0,
+        "contests": 5.0,
+        "growth": 4.0,
+        "mock": 10.0,
+        "total": 39.0
+      }
+    },
+    {
+      "handle": "meera_joshi",
+      "name": "Meera Joshi",
+      "year": "3rd Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 1310,
+      "maxRating": 1350,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 5,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": [2, 2, 3, 3, 4]
+        }
+      ],
+      "streakWeeks": 1,
+      "badges": ["Verified"],
+      "score": {
+        "consistency": 20.0,
+        "contests": 2.5,
+        "growth": 5.0,
+        "mock": 8.0,
+        "total": 35.5
+      }
+    },
+    {
+      "handle": "rohan_shah",
+      "name": "Rohan Shah",
+      "year": "4th Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": 1520,
+      "maxRating": 1610,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 3,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": [3, 4, 5]
+        }
+      ],
+      "streakWeeks": 0,
+      "badges": ["Verified"],
+      "score": {
+        "consistency": 10.0,
+        "contests": 0.0,
+        "growth": 0.0,
+        "mock": 7.0,
+        "total": 17.0
+      }
+    },
+    {
+      "handle": "zeel_zero",
+      "name": "Zeel Desai",
+      "year": "1st Year",
+      "verified": true,
+      "verifiedOn": "2026-12-18",
+      "rating": null,
+      "maxRating": null,
+      "weeks": [],
+      "streakWeeks": 0,
+      "badges": ["Verified"],
+      "score": {
+        "consistency": 0.0,
+        "contests": 0.0,
+        "growth": 0.0,
+        "mock": 0.0,
+        "total": 0.0
+      }
+    }
+  ],
+  "squads": [],
+  "meta": {
+    "syncOk": true,
+    "failedHandles": []
+  }
+}
