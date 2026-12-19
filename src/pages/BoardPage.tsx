@@ -14,6 +14,10 @@ import { useCohortData } from '../lib/useCohortData';
 
 type BoardTab = 'week' | 'season';
 
+function formatRating(rating: number | null | undefined): string {
+  return rating === null || rating === undefined ? 'Unrated' : String(rating);
+}
+
 export function BoardPage() {
   const { data, loading, error } = useCohortData();
   const [activeTab, setActiveTab] = useState<BoardTab>('week');
@@ -198,7 +202,9 @@ export function BoardPage() {
                         >
                           {row.member.name}
                         </Link>
-                        <span className="ml-2 text-xs text-[var(--muted)]">{row.member.year}</span>
+                        <span className="ml-2 text-xs text-[var(--muted)]">
+                          {row.member.year} · {formatRating(row.member.rating)}
+                        </span>
                       </td>
                       <td className="py-3 pr-4 text-[var(--muted)]">{row.member.handle}</td>
                       <td className="py-3 pr-4">
@@ -231,7 +237,7 @@ export function BoardPage() {
                         {row.member.name}
                       </Link>
                       <p className="text-xs text-[var(--muted)]">
-                        {row.member.handle} · {row.member.year}
+                        {row.member.handle} · {row.member.year} · {formatRating(row.member.rating)}
                       </p>
                     </div>
                     <span className="shrink-0 tabular-nums text-sm font-semibold text-[var(--text)]">
@@ -277,7 +283,9 @@ export function BoardPage() {
                           >
                             {member.name}
                           </Link>
-                          <span className="ml-2 text-xs text-[var(--muted)]">{member.year}</span>
+                          <span className="ml-2 text-xs text-[var(--muted)]">
+                            {member.year} · {formatRating(member.rating)}
+                          </span>
                         </td>
                         <td className="py-3 pr-4 text-[var(--muted)]">{member.handle}</td>
                         <td className="py-3 pr-4">
@@ -322,7 +330,7 @@ export function BoardPage() {
                           {member.name}
                         </Link>
                         <p className="text-xs text-[var(--muted)]">
-                          {member.handle} · {member.year}
+                          {member.handle} · {member.year} · {formatRating(member.rating)}
                         </p>
                       </div>
                       <span className="shrink-0 tabular-nums text-sm font-semibold text-[var(--text)]">

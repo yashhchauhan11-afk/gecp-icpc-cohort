@@ -134,4 +134,41 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('renders Unrated and never null for a member with null rating on Board and Profile', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.clock.install({ time: new Date('2026-12-19T16:00:00Z') });
+    await mockDataJson(page);
+
+    await page.goto('/board');
+    await expect(page.locator('#panel-week')).toContainText('Zeel Desai');
+    await expect(page.locator('#panel-week')).toContainText('Unrated');
+    await expect(page.locator('#panel-week')).not.toContainText('null');
+
+    await page.getByRole('tab', { name: 'Season' }).click();
+    await expect(page.locator('#panel-season')).toContainText('Zeel Desai');
+    await expect(page.locator('#panel-season')).toContainText('Unrated');
+    await expect(page.locator('#panel-season')).not.toContainText('null');
+
+    await page.goto('/u/zeel_zero');
+    await expect(page.getByRole('heading', { level: 1, name: 'Zeel Desai' })).toBeVisible();
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('Unrated');
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('Peak Unrated');
+    await expect(page.locator('main')).not.toContainText('null');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

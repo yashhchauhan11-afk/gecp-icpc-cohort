@@ -7,13 +7,17 @@ import csv
 from datetime import date, datetime, timezone
 import io
 import json
+import logging
 from pathlib import Path
+import re
 import sys
 import time
 from typing import Any, Callable
 from urllib.parse import urlencode
 
 import requests
+
+logger = logging.getLogger("gecp.sync")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -148,28 +152,44 @@ class CodeforcesClient:
         invalid: set[str] = set()
         failed: set[str] = set()
 
+        logger.info("Querying Codeforces user.info for %d handle(s): %s", len(handles), ", ".join(handles))
         try:
             result = self._request("user.info", {"handles": ";".join(handles)})
             for user in result or []:
                 h = str(user.get("handle", "")).strip().lower()
                 if h:
                     users[h] = user
+                    logger.info("user.info handle=%s organization=%r", h, str(user.get("organization") or "").strip())
+            for handle in handles:
+                key = handle.strip().lower()
+                if key not in users:
+                    invalid.add(key)
+                    logger.warning("Handle %s: invalid (missing from user.info response)", key)
             return users, invalid, failed
-        except CodeforcesError:
+        except CodeforcesError as batch_exc:
+            logger.warning("Batched user.info failed (%s); retrying handles individually", batch_exc)
             # Batch call failed (e.g., one bad handle or transient error); retry individually.
             for handle in handles:
                 key = handle.strip().lower()
                 try:
                     result = self._request("user.info", {"handles": key})
+                    returned_any = False
                     for user in result or []:
                         h = str(user.get("handle", "")).strip().lower()
                         if h:
                             users[h] = user
+                            returned_any = True
+                            logger.info("user.info handle=%s organization=%r", h, str(user.get("organization") or "").strip())
+                    if not returned_any:
+                        invalid.add(key)
+                        logger.warning("Handle %s: invalid (empty user.info response)", key)
                 except CodeforcesError as exc:
                     if exc.invalid_handle:
                         invalid.add(key)
+                        logger.warning("Handle %s: invalid (%s)", key, exc)
                     else:
                         failed.add(key)
+                        logger.error("Handle %s: failed (%s)", key, exc)
             return users, invalid, failed
 
     def fetch_user_status(
@@ -253,29 +273,76 @@ def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
-    """Parse member CSV rows, keeping only rows with consent == yes and normalizing handles."""
-    reader = csv.DictReader(io.StringIO(csv_text))
-    members: list[dict[str, str]] = []
-    seen_handles: set[str] = set()
+_PROFILE_URL_RE = re.compile(r"codeforces\.com/profile/([^/?#\s]+)", re.IGNORECASE)
 
-    for raw_row in reader:
-        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items()}
-        consent = row.get("consent", "").lower()
+
+def clean_handle(raw: str) -> str:
+    """Extract handle from Codeforces profile URLs, strip @ and spaces, and lowercase."""
+    value = raw.strip()
+    if not value:
+        return ""
+    match = _PROFILE_URL_RE.search(value)
+    if match:
+        value = match.group(1)
+    elif "codeforces.com" in value.lower():
+        return ""
+    value = re.sub(r"[\s@]+", "", value).lower()
+    if not value or "/" in value or ":" in value:
+        return ""
+    return value
+
+
+def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
+    """Parse member CSV rows, trim/lowercase headers, keep consent == yes, and keep latest duplicate."""
+    cleaned_text = csv_text.lstrip("\ufeff")
+    if not cleaned_text.strip():
+        logger.info("CSV rows read: 0; kept after consent filter: 0")
+        return []
+
+    reader = csv.DictReader(io.StringIO(cleaned_text))
+    members_by_handle: dict[str, dict[str, str]] = {}
+    total_rows = 0
+    consented_rows = 0
+
+    for row_num, raw_row in enumerate(reader, start=1):
+        row = {
+            (k or "").lstrip("\ufeff").strip().lower(): (v or "").strip()
+            for k, v in raw_row.items()
+            if k is not None
+        }
+        if not any(row.values()):
+            continue
+        total_rows += 1
+
+        consent = row.get("consent", "").strip().lower()
         if consent != "yes":
+            logger.info("Skipping CSV row %d: consent=%r is not 'yes'", row_num, consent)
             continue
-        handle = row.get("handle", "").strip().lower()
-        if not handle or handle in seen_handles:
+
+        consented_rows += 1
+        handle = clean_handle(row.get("handle", ""))
+        if not handle:
+            logger.info("Skipping CSV row %d: unusable or empty handle", row_num)
             continue
-        seen_handles.add(handle)
-        members.append(
-            {
-                "name": row.get("name", ""),
-                "year": row.get("year", ""),
-                "handle": handle,
-            }
-        )
-    return members
+
+        if handle in members_by_handle:
+            logger.info("Duplicate CSV handle %s at row %d: keeping latest row", handle, row_num)
+            del members_by_handle[handle]
+
+        members_by_handle[handle] = {
+            "name": row.get("name", "").strip(),
+            "year": row.get("year", "").strip(),
+            "handle": handle,
+        }
+
+    kept = list(members_by_handle.values())
+    logger.info(
+        "CSV rows read: %d; consented: %d; kept after handle cleanup/dedup: %d",
+        total_rows,
+        consented_rows,
+        len(kept),
+    )
+    return kept
 
 
 def load_members_csv(
@@ -290,11 +357,16 @@ def load_members_csv(
     if not url:
         if not use_sample:
             return []
-        return parse_members_csv(sample_csv_path.read_text(encoding="utf-8"))
+        return parse_members_csv(sample_csv_path.read_text(encoding="utf-8-sig"))
 
     resp = http_get(url, timeout=20.0)
     resp.raise_for_status()
-    return parse_members_csv(resp.text)
+    content = getattr(resp, "content", None)
+    if isinstance(content, (bytes, bytearray)) and content:
+        text = bytes(content).decode("utf-8-sig", errors="replace")
+    else:
+        text = str(resp.text)
+    return parse_members_csv(text)
 
 
 def load_exam_weeks(path: Path) -> set[date]:
@@ -385,7 +457,13 @@ def sync_data(
         info = users_info.get(handle)
 
         # If handle is invalid or user.info transiently failed: preserve prior verified member if present.
-        if handle in invalid_handles or handle in info_failed_handles:
+        if handle in invalid_handles:
+            logger.info("Result handle=%s status=invalid", handle)
+            if was_verified and prev_member is not None:
+                members_out.append(prev_member)
+            continue
+        if handle in info_failed_handles:
+            logger.info("Result handle=%s status=failed (user.info)", handle)
             if was_verified and prev_member is not None:
                 members_out.append(prev_member)
             continue
@@ -397,17 +475,21 @@ def sync_data(
             verified_on = today_ist.isoformat()
         else:
             # Unverified handles are never shown.
+            logger.info("Result handle=%s status=unverified organization=%r", handle, org)
             continue
 
         try:
             submissions = cf_client.fetch_user_status(handle, cutoff_ts)
             rating_history = cf_client.fetch_user_rating(handle)
-        except CodeforcesError:
+        except CodeforcesError as exc:
+            logger.error("Result handle=%s status=failed (%s)", handle, exc)
             if handle not in failed_handles:
                 failed_handles.append(handle)
             if prev_member is not None:
                 members_out.append(prev_member)
             continue
+
+        logger.info("Result handle=%s status=verified organization=%r", handle, org)
 
         rating = (info or {}).get("rating")
         max_rating = (info or {}).get("maxRating")
@@ -464,6 +546,8 @@ def write_data_json(payload: dict[str, Any], output_path: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Sync GECP ICPC cohort data from Codeforces.")
     parser.add_argument(
         "--sample",

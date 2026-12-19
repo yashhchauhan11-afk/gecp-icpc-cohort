@@ -23,6 +23,7 @@ from scripts.scoring import (
 from scripts.sync import (
     CodeforcesClient,
     FixtureClient,
+    clean_handle,
     main as sync_main,
     parse_members_csv,
     sync_data,
@@ -474,3 +475,175 @@ def test_empty_csv_url_without_sample_writes_empty_data_and_makes_no_cf_calls(
     assert written["members"] == []
     assert written["squads"] == []
     assert written["meta"] == {"syncOk": True, "failedHandles": []}
+
+
+def test_csv_trimming_lowercase_headers_empty_and_header_only(caplog: pytest.LogCaptureFixture) -> None:
+    assert parse_members_csv("") == []
+    assert parse_members_csv("name,year,handle,consent\n") == []
+
+    csv_text = (
+        "\ufeff Name , YEAR , Handle , Consent \n"
+        "  Yash Chauhan  ,  2nd Year  ,  YASHH7  ,  Yes \n"
+        "Skipped User,1st Year,skip_me,no\n"
+        "Maybe User,1st Year,maybe_me,yes please\n"
+    )
+    with caplog.at_level("INFO", logger="gecp.sync"):
+        parsed = parse_members_csv(csv_text)
+
+    assert parsed == [{"name": "Yash Chauhan", "year": "2nd Year", "handle": "yashh7"}]
+    assert "consent='no'" in caplog.text
+
+
+def test_handle_cleanup_and_duplicate_keeps_latest(caplog: pytest.LogCaptureFixture) -> None:
+    assert clean_handle("https://codeforces.com/profile/YASHH7") == "yashh7"
+    assert clean_handle("http://www.codeforces.com/profile/Priya_CF/?tab=1") == "priya_cf"
+    assert clean_handle("  @Aarav_CP  ") == "aarav_cp"
+    assert clean_handle("https://codeforces.com/profile/") == ""
+    assert clean_handle("   @   ") == ""
+
+    csv_text = (
+        "name,year,handle,consent\n"
+        "Yash Old,1st Year,YASHH7,yes\n"
+        "Bad Row,2nd Year,https://codeforces.com/profile/,yes\n"
+        "Yash Updated,2nd Year,https://codeforces.com/profile/yashh7,YES\n"
+        "Priya,3rd Year,@Priya_CF ,Yes \n"
+    )
+    with caplog.at_level("INFO", logger="gecp.sync"):
+        parsed = parse_members_csv(csv_text)
+
+    assert parsed == [
+        {"name": "Yash Updated", "year": "2nd Year", "handle": "yashh7"},
+        {"name": "Priya", "year": "3rd Year", "handle": "priya_cf"},
+    ]
+    assert "unusable or empty handle" in caplog.text
+    assert "keeping latest row" in caplog.text
+
+
+def test_unrated_member_with_zero_submissions_is_verified_and_included(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+
+    class UnratedClient:
+        def fetch_users_info(self, handles: list[str]):
+            return (
+                {
+                    "yashh7": {
+                        "handle": "YASHH7",
+                        "organization": "GECP-ICPC",
+                    }
+                },
+                set(),
+                set(),
+            )
+
+        def fetch_user_status(self, handle: str, cutoff_ts: int):
+            return []
+
+        def fetch_user_rating(self, handle: str):
+            return []
+
+    def fake_csv_get(url: str, timeout: float = 20.0):
+        class Resp:
+            content = b"name,year,handle,consent\nYash Chauhan,2nd Year,YASHH7,Yes \n"
+            text = content.decode("utf-8")
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    season = json.loads((tmp_path / "config" / "season.json").read_text(encoding="utf-8"))
+    season["sheets"]["membersCsvUrl"] = "https://example.invalid/members.csv"
+    (tmp_path / "config" / "season.json").write_text(json.dumps(season), encoding="utf-8")
+
+    with caplog.at_level("INFO", logger="gecp.sync"):
+        payload = sync_data(
+            root_dir=tmp_path,
+            client=UnratedClient(),
+            as_of=date(2026, 12, 19),
+            http_get=fake_csv_get,
+        )
+
+    assert payload["meta"] == {"syncOk": True, "failedHandles": []}
+    assert len(payload["members"]) == 1
+    member = payload["members"][0]
+    assert member["handle"] == "yashh7"
+    assert member["verified"] is True
+    assert member["rating"] is None
+    assert member["maxRating"] is None
+    assert member["streakWeeks"] == 0
+    assert member["score"] == {
+        "consistency": 0.0,
+        "contests": 0.0,
+        "growth": 0.0,
+        "mock": 0.0,
+        "total": 0.0,
+    }
+    assert member["weeks"] == [
+        {"start": "2026-12-14", "solves": 0, "contests": 0, "upsolves": 0, "balloons": []}
+    ]
+    assert "status=verified" in caplog.text
+
+
+def test_user_info_not_found_marks_invalid_and_continues() -> None:
+    clock = [0.0]
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_sleep(sec: float) -> None:
+        clock[0] += sec
+
+    def responder(url: str, _idx: int) -> _FakeResponse:
+        if "handles=yashh7%3Bmissing_user%3Bpriya_cf" in url:
+            return _FakeResponse(400, {"status": "FAILED", "comment": "handles: User with handle missing_user not found"})
+        if "handles=yashh7" in url:
+            return _FakeResponse(200, {"status": "OK", "result": [{"handle": "YASHH7", "organization": "GECP-ICPC"}]})
+        if "handles=priya_cf" in url:
+            return _FakeResponse(200, {"status": "OK", "result": [{"handle": "Priya_CF", "organization": "GECP-ICPC", "rating": 1020}]})
+        return _FakeResponse(400, {"status": "FAILED", "comment": "handles: User with handle missing_user not found"})
+
+    client = CodeforcesClient(
+        session=_FakeSession(responder),
+        sleep_fn=fake_sleep,
+        monotonic_fn=fake_monotonic,
+    )
+    users, invalid, failed = client.fetch_users_info(["yashh7", "missing_user", "priya_cf"])
+
+    assert set(users.keys()) == {"yashh7", "priya_cf"}
+    assert invalid == {"missing_user"}
+    assert failed == set()
+
+
+def test_fixtures_sync_member_keys_match_data_sample_schema(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+    for fixture_file in (ROOT / "tests" / "fixtures").iterdir():
+        if fixture_file.is_file():
+            (tmp_path / "tests" / "fixtures" / fixture_file.name).write_text(
+                fixture_file.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+    exit_code = sync_main(["--fixtures", str(tmp_path / "tests" / "fixtures"), "--as-of", "2026-12-18"])
+    assert exit_code == 0
+
+    generated = json.loads((tmp_path / "public" / "data.json").read_text(encoding="utf-8"))
+    sample = json.loads((ROOT / "tests" / "fixtures" / "data.sample.json").read_text(encoding="utf-8"))
+
+    assert len(generated["members"]) > 0
+    expected_keys = set(sample["members"][0].keys())
+    for sample_member in sample["members"]:
+        assert set(sample_member.keys()) == expected_keys
+    for generated_member in generated["members"]:
+        assert set(generated_member.keys()) == expected_keys
