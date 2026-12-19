@@ -23,6 +23,7 @@ from scripts.scoring import (
 from scripts.sync import (
     CodeforcesClient,
     FixtureClient,
+    main as sync_main,
     parse_members_csv,
     sync_data,
 )
@@ -259,6 +260,7 @@ def test_offline_fixture_sync_and_verification_persistence(tmp_path: Path) -> No
         client=client,
         as_of=date(2026, 12, 18),
         now_utc=datetime(2026, 12, 18, 18, 0, tzinfo=timezone.utc),
+        use_sample=True,
     )
 
     assert payload["meta"] == {"syncOk": True, "failedHandles": []}
@@ -282,6 +284,7 @@ def test_offline_fixture_sync_and_verification_persistence(tmp_path: Path) -> No
         client=ChangedOrgClient(ROOT / "tests" / "fixtures"),
         as_of=date(2026, 12, 20),
         now_utc=datetime(2026, 12, 20, 18, 0, tzinfo=timezone.utc),
+        use_sample=True,
     )
     aarav2 = next(m for m in payload2["members"] if m["handle"] == "aarav_cp")
     assert aarav2["verified"] is True
@@ -405,7 +408,7 @@ def test_sync_preserves_old_member_data_on_failure(tmp_path: Path) -> None:
     )
 
     good_client = FixtureClient(ROOT / "tests" / "fixtures")
-    initial = sync_data(root_dir=tmp_path, client=good_client, as_of=date(2026, 12, 18))
+    initial = sync_data(root_dir=tmp_path, client=good_client, as_of=date(2026, 12, 18), use_sample=True)
     (tmp_path / "public" / "data.json").write_text(json.dumps(initial), encoding="utf-8")
 
     class FailingStatusClient(FixtureClient):
@@ -419,6 +422,7 @@ def test_sync_preserves_old_member_data_on_failure(tmp_path: Path) -> None:
         root_dir=tmp_path,
         client=FailingStatusClient(ROOT / "tests" / "fixtures"),
         as_of=date(2026, 12, 19),
+        use_sample=True,
     )
 
     assert after_fail["meta"] == {"syncOk": False, "failedHandles": ["aarav_cp"]}
@@ -426,3 +430,43 @@ def test_sync_preserves_old_member_data_on_failure(tmp_path: Path) -> None:
     old_aarav = next(m for m in initial["members"] if m["handle"] == "aarav_cp")
     kept_aarav = next(m for m in after_fail["members"] if m["handle"] == "aarav_cp")
     assert kept_aarav == old_aarav
+
+
+def test_empty_csv_url_without_sample_writes_empty_data_and_makes_no_cf_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scripts.sync as sync_mod
+
+    (tmp_path / "config").mkdir()
+    (tmp_path / "public").mkdir()
+    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
+        (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
+
+    # Seed non-empty prior data.json to confirm empty URL without --sample/--fixtures writes empty members & squads.
+    (tmp_path / "public" / "data.json").write_text(
+        json.dumps({"members": [{"handle": "old"}], "squads": [{"id": "s1"}]}),
+        encoding="utf-8",
+    )
+
+    cf_calls: list[str] = []
+
+    class SpyClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            cf_calls.append("init")
+
+        def fetch_users_info(self, handles: list[str]):
+            cf_calls.append("user.info")
+            raise AssertionError("Codeforces must not be called when membersCsvUrl is empty and no flag is passed")
+
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(sync_mod, "CodeforcesClient", SpyClient)
+
+    exit_code = sync_main([])
+    assert exit_code == 0
+    assert cf_calls == []
+
+    written = json.loads((tmp_path / "public" / "data.json").read_text(encoding="utf-8"))
+    assert written["members"] == []
+    assert written["squads"] == []
+    assert written["meta"] == {"syncOk": True, "failedHandles": []}

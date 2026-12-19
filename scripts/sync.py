@@ -282,11 +282,14 @@ def load_members_csv(
     csv_url: str,
     sample_csv_path: Path,
     *,
+    use_sample: bool = False,
     http_get: Callable[..., requests.Response] = requests.get,
 ) -> list[dict[str, str]]:
-    """Load consented members from csv_url, or from sample_csv_path when csv_url is empty."""
+    """Load consented members from csv_url, or from sample_csv_path when use_sample is True."""
     url = csv_url.strip()
     if not url:
+        if not use_sample:
+            return []
         return parse_members_csv(sample_csv_path.read_text(encoding="utf-8"))
 
     resp = http_get(url, timeout=20.0)
@@ -313,6 +316,7 @@ def sync_data(
     client: Any | None = None,
     as_of: date | None = None,
     now_utc: datetime | None = None,
+    use_sample: bool = False,
     http_get: Callable[..., requests.Response] = requests.get,
 ) -> dict[str, Any]:
     """Run one full sync pass and return the data.json payload."""
@@ -345,8 +349,24 @@ def sync_data(
     prev_squads = list(prev_data.get("squads", []))
 
     csv_url = str((season_cfg.get("sheets") or {}).get("membersCsvUrl", "")).strip()
+    if not csv_url and not use_sample:
+        return {
+            "generatedAt": current_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "season": {
+                "start": season_start.isoformat(),
+                "end": season_end.isoformat(),
+                "weeksCounted": weeks_counted,
+            },
+            "members": [],
+            "squads": [],
+            "meta": {
+                "syncOk": True,
+                "failedHandles": [],
+            },
+        }
+
     sample_csv = root_dir / "tests" / "fixtures" / "members.sample.csv"
-    roster = load_members_csv(csv_url, sample_csv, http_get=http_get)
+    roster = load_members_csv(csv_url, sample_csv, use_sample=use_sample, http_get=http_get)
 
     cf_client = client or CodeforcesClient()
     handles = [m["handle"] for m in roster]
@@ -446,10 +466,15 @@ def write_data_json(payload: dict[str, Any], output_path: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sync GECP ICPC cohort data from Codeforces.")
     parser.add_argument(
+        "--sample",
+        action="store_true",
+        help="Use tests/fixtures/members.sample.csv when sheets.membersCsvUrl is empty.",
+    )
+    parser.add_argument(
         "--fixtures",
         type=Path,
         default=None,
-        help="Optional directory containing offline Codeforces JSON fixtures.",
+        help="Optional directory containing offline Codeforces JSON fixtures (implies --sample).",
     )
     parser.add_argument(
         "--as-of",
@@ -461,7 +486,8 @@ def main(argv: list[str] | None = None) -> int:
 
     client = FixtureClient(args.fixtures) if args.fixtures else None
     as_of = parse_ist_date(args.as_of) if args.as_of else None
-    payload = sync_data(root_dir=ROOT_DIR, client=client, as_of=as_of)
+    use_sample = bool(args.sample or args.fixtures)
+    payload = sync_data(root_dir=ROOT_DIR, client=client, as_of=as_of, use_sample=use_sample)
     write_data_json(payload, ROOT_DIR / "public" / "data.json")
     return 0
 
