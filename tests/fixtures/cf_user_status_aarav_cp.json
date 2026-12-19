@@ -1,0 +1,40 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "id": 1001,
+      "creationTimeSeconds": 1796625000,
+      "verdict": "OK",
+      "author": { "participantType": "CONTESTANT" },
+      "problem": { "contestId": 2050, "index": "A", "name": "Warmup", "rating": 1200 }
+    },
+    {
+      "id": 1002,
+      "creationTimeSeconds": 1797222600,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2050, "index": "B", "name": "Grid Walk", "rating": 1300 }
+    },
+    {
+      "id": 1003,
+      "creationTimeSeconds": 1797604200,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2050, "index": "C", "name": "Tree Paths", "rating": 1500 }
+    },
+    {
+      "id": 1004,
+      "creationTimeSeconds": 1797604500,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2051, "index": "A", "name": "Too Easy", "rating": 800 }
+    },
+    {
+      "id": 1005,
+      "creationTimeSeconds": 1797604800,
+      "verdict": "WRONG_ANSWER",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2051, "index": "D", "name": "Unsolved", "rating": 1600 }
+    }
+  ]
+}

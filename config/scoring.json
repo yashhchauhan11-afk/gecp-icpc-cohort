@@ -1,0 +1,37 @@
+{
+  "minProblemRating": 800,
+  "ratingFloorOffset": 200,
+  "maxQualitySolvesPerWeek": 10,
+  "activeWeekMinSolves": 5,
+  "activeWeekMinRatedContests": 1,
+  "weights": {
+    "consistency": 40,
+    "contests": 15,
+    "upsolves": 10,
+    "growth": 20,
+    "mock": 15
+  },
+  "targets": {
+    "ratedContests": 10,
+    "upsolves": 20,
+    "growthDivisor": 400,
+    "growthWindowWeeks": 4,
+    "growthMinSolvesPerSide": 8
+  },
+  "league": {
+    "maxSolvesPerWeek": 10,
+    "pointsPerSolve": 1,
+    "pointsPerRatedContest": 5,
+    "pointsPerUpsolve": 2
+  },
+  "balloonBands": [
+    { "index": 0, "label": "800", "minRating": 800, "maxRating": 899 },
+    { "index": 1, "label": "900-1000", "minRating": 900, "maxRating": 1099 },
+    { "index": 2, "label": "1100-1200", "minRating": 1100, "maxRating": 1299 },
+    { "index": 3, "label": "1300-1400", "minRating": 1300, "maxRating": 1499 },
+    { "index": 4, "label": "1500-1700", "minRating": 1500, "maxRating": 1799 },
+    { "index": 5, "label": "1800+", "minRating": 1800, "maxRating": null }
+  ],
+  "recentWeeksBeforeSeason": 4,
+  "verificationOrganization": "GECP-ICPC"
+}

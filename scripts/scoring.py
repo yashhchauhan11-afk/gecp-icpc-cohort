@@ -1,0 +1,398 @@
+"""Pure scoring and week-boundary calculations for the GECP ICPC cohort."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta, timezone
+import statistics
+from typing import Any
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def parse_ist_date(value: str) -> date:
+    """Parse an ISO YYYY-MM-DD string into a date."""
+    return date.fromisoformat(value.strip())
+
+
+def ist_day_start_ts(d: date) -> int:
+    """Return the Unix timestamp for 00:00:00 IST on date d."""
+    return int(datetime.combine(d, time.min, tzinfo=IST).timestamp())
+
+
+def ist_day_end_ts(d: date) -> int:
+    """Return the Unix timestamp for 23:59:59 IST on date d."""
+    return int(datetime.combine(d, time(23, 59, 59), tzinfo=IST).timestamp())
+
+
+def epoch_to_ist_date(ts: int) -> date:
+    """Convert a Unix timestamp to a calendar date in IST."""
+    return datetime.fromtimestamp(ts, tz=IST).date()
+
+
+def week_start_for_date(d: date) -> date:
+    """Return the Monday date (IST) of the week containing d."""
+    return d - timedelta(days=d.weekday())
+
+
+def week_start_for_ts(ts: int) -> str:
+    """Return the ISO YYYY-MM-DD Monday date (IST) for a Unix timestamp."""
+    return week_start_for_date(epoch_to_ist_date(ts)).isoformat()
+
+
+def season_week_starts(season_start: date, season_end: date) -> list[date]:
+    """Return all Monday dates for weeks overlapping [season_start, season_end]."""
+    if season_end < season_start:
+        return []
+    first = week_start_for_date(season_start)
+    last = week_start_for_date(season_end)
+    weeks: list[date] = []
+    cur = first
+    while cur <= last:
+        weeks.append(cur)
+        cur += timedelta(weeks=1)
+    return weeks
+
+
+def counted_season_weeks(
+    season_start: date,
+    season_end: date,
+    exam_weeks: set[date],
+    as_of: date,
+) -> list[date]:
+    """Return non-exam season weeks elapsed up to min(as_of, season_end)."""
+    if as_of < season_start:
+        return []
+    effective_end = min(as_of, season_end)
+    return [w for w in season_week_starts(season_start, effective_end) if w not in exam_weeks]
+
+
+def submission_cutoff_ts(
+    season_start: date,
+    as_of: date,
+    recent_weeks_before_season: int = 4,
+) -> int:
+    """Return Unix timestamp cutoff (season start minus 4 weeks, or older if as_of is earlier)."""
+    season_cutoff = season_start - timedelta(weeks=recent_weeks_before_season)
+    recent_cutoff = week_start_for_date(as_of) - timedelta(weeks=recent_weeks_before_season)
+    return ist_day_start_ts(min(season_cutoff, recent_cutoff))
+
+
+def problem_key(problem: dict[str, Any]) -> tuple[Any, ...] | None:
+    """Return a unique hashable key for a Codeforces problem."""
+    contest_id = problem.get("contestId")
+    index = problem.get("index")
+    if contest_id is not None and index is not None:
+        return (int(contest_id), str(index))
+    name = problem.get("name")
+    if name:
+        return ("name", str(name))
+    return None
+
+
+def quality_floor(member_rating: int | None, scoring: dict[str, Any]) -> int:
+    """Compute the minimum problem rating for a quality solve."""
+    min_rating = int(scoring.get("minProblemRating", 800))
+    offset = int(scoring.get("ratingFloorOffset", 200))
+    if member_rating is None:
+        return min_rating
+    return max(min_rating, int(member_rating) - offset)
+
+
+def balloon_band(problem_rating: int, scoring: dict[str, Any]) -> int:
+    """Map a problem rating to balloon band index 0..5."""
+    bands = scoring.get("balloonBands", [])
+    for band in bands:
+        min_r = int(band["minRating"])
+        max_r = band.get("maxRating")
+        if problem_rating >= min_r and (max_r is None or problem_rating <= int(max_r)):
+            return int(band["index"])
+    if problem_rating < 900:
+        return 0
+    if problem_rating < 1100:
+        return 1
+    if problem_rating < 1300:
+        return 2
+    if problem_rating < 1500:
+        return 3
+    if problem_rating < 1800:
+        return 4
+    return 5
+
+
+def weekly_league_points(
+    solves: int,
+    contests: int,
+    upsolves: int,
+    scoring: dict[str, Any],
+) -> int:
+    """Compute weekly league points for a single week."""
+    league = scoring.get("league", {})
+    max_solves = int(league.get("maxSolvesPerWeek", 10))
+    per_solve = int(league.get("pointsPerSolve", 1))
+    per_contest = int(league.get("pointsPerRatedContest", 5))
+    per_upsolve = int(league.get("pointsPerUpsolve", 2))
+    return min(solves, max_solves) * per_solve + contests * per_contest + upsolves * per_upsolve
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    """Clamp a numeric value to [low, high]."""
+    return max(low, min(high, value))
+
+
+def _deduplicated_quality_solves(
+    submissions: list[dict[str, Any]],
+    floor: int,
+) -> list[dict[str, Any]]:
+    """Return earliest OK quality-solve submission per unique problem, sorted chronologically."""
+    ordered = sorted(
+        submissions,
+        key=lambda s: (int(s.get("creationTimeSeconds", 0)), int(s.get("id", 0))),
+    )
+    seen: set[tuple[Any, ...]] = set()
+    solves: list[dict[str, Any]] = []
+    for sub in ordered:
+        if sub.get("verdict") != "OK":
+            continue
+        problem = sub.get("problem") or {}
+        rating = problem.get("rating")
+        if rating is None or int(rating) < floor:
+            continue
+        key = problem_key(problem)
+        if key is None or key in seen:
+            continue
+        seen.add(key)
+        solves.append(sub)
+    return solves
+
+
+def _participated_contest_ids(
+    submissions: list[dict[str, Any]],
+    rating_history: list[dict[str, Any]],
+) -> set[int]:
+    """Return contest IDs the member participated in (rated history or CONTESTANT submissions)."""
+    contests: set[int] = set()
+    for entry in rating_history:
+        cid = entry.get("contestId")
+        if cid is not None:
+            contests.add(int(cid))
+    for sub in submissions:
+        author = sub.get("author") or {}
+        if author.get("participantType") == "CONTESTANT":
+            cid = (sub.get("problem") or {}).get("contestId") or sub.get("contestId")
+            if cid is not None:
+                contests.add(int(cid))
+    return contests
+
+
+def _is_upsolve(sub: dict[str, Any], participated_contests: set[int]) -> bool:
+    """Return True if a quality solve is a PRACTICE upsolve from a contest the member took part in."""
+    author = sub.get("author") or {}
+    if author.get("participantType") != "PRACTICE":
+        return False
+    problem = sub.get("problem") or {}
+    cid = problem.get("contestId") or sub.get("contestId")
+    return cid is not None and int(cid) in participated_contests
+
+
+def compute_member_metrics(
+    *,
+    handle: str,
+    member_rating: int | None,
+    submissions: list[dict[str, Any]],
+    rating_history: list[dict[str, Any]],
+    season_start: date,
+    season_end: date,
+    exam_weeks: set[date],
+    mock_scores: dict[str, float],
+    scoring: dict[str, Any],
+    as_of: date,
+) -> dict[str, Any]:
+    """Compute weekly history, streak, badges, and season scores for one verified member."""
+    floor = quality_floor(member_rating, scoring)
+    max_per_week = int(scoring.get("maxQualitySolvesPerWeek", 10))
+    active_min_solves = int(scoring.get("activeWeekMinSolves", 5))
+    active_min_contests = int(scoring.get("activeWeekMinRatedContests", 1))
+    participated = _participated_contest_ids(submissions, rating_history)
+
+    # All quality solves in the fetched window (covers recent weeks + season).
+    all_quality_solves = _deduplicated_quality_solves(submissions, floor)
+
+    solves_by_week: dict[date, list[dict[str, Any]]] = {}
+    for sub in all_quality_solves:
+        w = week_start_for_date(epoch_to_ist_date(int(sub["creationTimeSeconds"])))
+        solves_by_week.setdefault(w, []).append(sub)
+
+    contests_by_week: dict[date, int] = {}
+    for entry in rating_history:
+        ts = entry.get("ratingUpdateTimeSeconds")
+        if ts is None:
+            continue
+        w = week_start_for_date(epoch_to_ist_date(int(ts)))
+        contests_by_week[w] = contests_by_week.get(w, 0) + 1
+
+    # Build weekly summary entries for all recent + season weeks with activity (plus current week).
+    current_week = week_start_for_date(as_of)
+    all_week_keys = set(solves_by_week.keys()) | set(contests_by_week.keys()) | {current_week}
+
+    weeks_out: list[dict[str, Any]] = []
+    week_stats: dict[date, dict[str, Any]] = {}
+    for w in sorted(all_week_keys):
+        if w > current_week and w > week_start_for_date(season_end):
+            continue
+        raw_solves = solves_by_week.get(w, [])
+        counted_solves = raw_solves[:max_per_week]
+        upsolves = sum(1 for s in counted_solves if _is_upsolve(s, participated))
+        balloons = [
+            balloon_band(int(s["problem"]["rating"]), scoring)
+            for s in counted_solves
+        ]
+        contests = contests_by_week.get(w, 0)
+        stats = {
+            "start": w.isoformat(),
+            "solves": len(counted_solves),
+            "contests": contests,
+            "upsolves": upsolves,
+            "balloons": balloons,
+        }
+        week_stats[w] = stats
+        if stats["solves"] > 0 or stats["contests"] > 0 or w == current_week:
+            weeks_out.append(stats)
+
+    # Streak across recent/season weeks (skipping exam weeks; current week counts if already active).
+    def is_week_active(w: date) -> bool:
+        st = week_stats.get(w)
+        if not st:
+            return False
+        return st["solves"] >= active_min_solves or st["contests"] >= active_min_contests
+
+    streak_weeks = 0
+    cursor = current_week if is_week_active(current_week) else current_week - timedelta(weeks=1)
+    earliest_known = min(all_week_keys) if all_week_keys else current_week
+    while cursor >= earliest_known:
+        if cursor in exam_weeks:
+            cursor -= timedelta(weeks=1)
+            continue
+        if is_week_active(cursor):
+            streak_weeks += 1
+            cursor -= timedelta(weeks=1)
+        else:
+            break
+
+    # Season score strictly uses [season_start, season_end] in IST.
+    s_start_ts = ist_day_start_ts(season_start)
+    s_end_ts = ist_day_end_ts(season_end)
+
+    season_submissions = [
+        s for s in submissions
+        if s_start_ts <= int(s.get("creationTimeSeconds", 0)) <= s_end_ts
+    ]
+    season_quality_solves = _deduplicated_quality_solves(season_submissions, floor)
+
+    season_solves_by_week: dict[date, list[dict[str, Any]]] = {}
+    for sub in season_quality_solves:
+        w = week_start_for_date(epoch_to_ist_date(int(sub["creationTimeSeconds"])))
+        season_solves_by_week.setdefault(w, []).append(sub)
+
+    season_contests_by_week: dict[date, int] = {}
+    season_rated_contests = 0
+    for entry in rating_history:
+        ts = entry.get("ratingUpdateTimeSeconds")
+        if ts is None:
+            continue
+        ts_int = int(ts)
+        if s_start_ts <= ts_int <= s_end_ts:
+            season_rated_contests += 1
+            w = week_start_for_date(epoch_to_ist_date(ts_int))
+            season_contests_by_week[w] = season_contests_by_week.get(w, 0) + 1
+
+    counted_weeks = counted_season_weeks(season_start, season_end, exam_weeks, as_of)
+    active_season_weeks = 0
+    season_upsolves = 0
+    counted_season_solves_by_week: dict[date, list[dict[str, Any]]] = {}
+    for w, w_solves in season_solves_by_week.items():
+        capped = w_solves[:max_per_week]
+        counted_season_solves_by_week[w] = capped
+        season_upsolves += sum(1 for s in capped if _is_upsolve(s, participated))
+
+    for w in counted_weeks:
+        w_solve_count = len(counted_season_solves_by_week.get(w, []))
+        w_contest_count = season_contests_by_week.get(w, 0)
+        if w_solve_count >= active_min_solves or w_contest_count >= active_min_contests:
+            active_season_weeks += 1
+
+    weights = scoring.get("weights", {})
+    w_consistency = float(weights.get("consistency", 40))
+    w_contests = float(weights.get("contests", 15))
+    w_upsolves = float(weights.get("upsolves", 10))
+    w_growth = float(weights.get("growth", 20))
+    w_mock = float(weights.get("mock", 15))
+
+    targets = scoring.get("targets", {})
+    t_contests = float(targets.get("ratedContests", 10))
+    t_upsolves = float(targets.get("upsolves", 20))
+    growth_divisor = float(targets.get("growthDivisor", 400))
+    growth_window = int(targets.get("growthWindowWeeks", 4))
+    growth_min_solves = int(targets.get("growthMinSolvesPerSide", 8))
+
+    consistency_score = (
+        w_consistency * (active_season_weeks / len(counted_weeks))
+        if counted_weeks
+        else 0.0
+    )
+
+    contests_score = (
+        w_contests * min(1.0, season_rated_contests / t_contests)
+        + w_upsolves * min(1.0, season_upsolves / t_upsolves)
+    )
+
+    growth_score = 0.0
+    if as_of >= season_start:
+        elapsed_all_weeks = season_week_starts(season_start, min(as_of, season_end))
+        if len(elapsed_all_weeks) >= growth_window:
+            first_window = elapsed_all_weeks[:growth_window]
+            latest_window = elapsed_all_weeks[-growth_window:]
+            first_ratings = [
+                int(s["problem"]["rating"])
+                for w in first_window
+                for s in counted_season_solves_by_week.get(w, [])
+            ]
+            latest_ratings = [
+                int(s["problem"]["rating"])
+                for w in latest_window
+                for s in counted_season_solves_by_week.get(w, [])
+            ]
+            if len(first_ratings) >= growth_min_solves and len(latest_ratings) >= growth_min_solves:
+                delta = statistics.median(latest_ratings) - statistics.median(first_ratings)
+                growth_score = w_growth * clamp(delta / growth_divisor, 0.0, 1.0)
+
+    raw_mock = float(mock_scores.get(handle.lower(), 0.0))
+    mock_score = clamp(raw_mock, 0.0, w_mock)
+
+    consistency_score = round(consistency_score, 2)
+    contests_score = round(contests_score, 2)
+    growth_score = round(growth_score, 2)
+    mock_score = round(mock_score, 2)
+    total_score = round(consistency_score + contests_score + growth_score + mock_score, 2)
+
+    # Positive/neutral milestone badges only.
+    badges: list[str] = ["Verified"]
+    if streak_weeks >= 3:
+        badges.append(f"{streak_weeks}-week streak")
+    total_recent_upsolves = sum(w["upsolves"] for w in weeks_out)
+    if total_recent_upsolves >= 10:
+        badges.append("10+ upsolves")
+    if season_rated_contests >= 1 or sum(contests_by_week.values()) >= 1:
+        badges.append("Contest starter")
+
+    return {
+        "weeks": weeks_out,
+        "streakWeeks": streak_weeks,
+        "badges": badges,
+        "score": {
+            "consistency": consistency_score,
+            "contests": contests_score,
+            "growth": growth_score,
+            "mock": mock_score,
+            "total": total_score,
+        },
+    }

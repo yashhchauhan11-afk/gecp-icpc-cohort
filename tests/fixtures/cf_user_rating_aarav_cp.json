@@ -1,0 +1,12 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "contestId": 2050,
+      "contestName": "Codeforces Round 990",
+      "ratingUpdateTimeSeconds": 1796625000,
+      "oldRating": 1300,
+      "newRating": 1350
+    }
+  ]
+}

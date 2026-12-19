@@ -1,0 +1,26 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "id": 2001,
+      "creationTimeSeconds": 1797222600,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2048, "index": "A", "name": "Prefix Sums", "rating": 900 }
+    },
+    {
+      "id": 2002,
+      "creationTimeSeconds": 1797604200,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2048, "index": "B", "name": "Two Pointers", "rating": 1100 }
+    },
+    {
+      "id": 2003,
+      "creationTimeSeconds": 1797699600,
+      "verdict": "OK",
+      "author": { "participantType": "PRACTICE" },
+      "problem": { "contestId": 2048, "index": "B", "name": "Two Pointers", "rating": 1100 }
+    }
+  ]
+}
