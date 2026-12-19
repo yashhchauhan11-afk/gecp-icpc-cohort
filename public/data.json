@@ -1,11 +1,41 @@
 {
-  "generatedAt": "2026-12-18T18:20:00Z",
+  "generatedAt": "2026-12-19T17:53:04Z",
   "season": {
     "start": "2027-01-01",
     "end": "2027-06-30",
     "weeksCounted": 0
   },
-  "members": [],
+  "members": [
+    {
+      "handle": "yashh7",
+      "name": "YASH CHAUHAN",
+      "year": "3RD YEAR",
+      "verified": true,
+      "verifiedOn": "2026-12-19",
+      "rating": null,
+      "maxRating": null,
+      "weeks": [
+        {
+          "start": "2026-12-14",
+          "solves": 0,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": []
+        }
+      ],
+      "streakWeeks": 0,
+      "badges": [
+        "Verified"
+      ],
+      "score": {
+        "consistency": 0.0,
+        "contests": 0.0,
+        "growth": 0.0,
+        "mock": 0.0,
+        "total": 0.0
+      }
+    }
+  ],
   "squads": [],
   "meta": {
     "syncOk": true,
