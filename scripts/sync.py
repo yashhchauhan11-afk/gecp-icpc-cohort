@@ -293,16 +293,15 @@ def clean_handle(raw: str) -> str:
 
 
 def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
-    """Parse member CSV rows, trim/lowercase headers, keep consent == yes, and keep latest duplicate."""
+    """Parse member CSV rows: keep latest duplicate per handle, then filter by consent == yes."""
     cleaned_text = csv_text.lstrip("\ufeff")
     if not cleaned_text.strip():
         logger.info("CSV rows read: 0; kept after consent filter: 0")
         return []
 
     reader = csv.DictReader(io.StringIO(cleaned_text))
-    members_by_handle: dict[str, dict[str, str]] = {}
+    latest_by_handle: dict[str, tuple[int, dict[str, str], str]] = {}
     total_rows = 0
-    consented_rows = 0
 
     for row_num, raw_row in enumerate(reader, start=1):
         row = {
@@ -314,32 +313,42 @@ def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
             continue
         total_rows += 1
 
-        consent = row.get("consent", "").strip().lower()
-        if consent != "yes":
-            logger.info("Skipping CSV row %d: consent=%r is not 'yes'", row_num, consent)
-            continue
-
-        consented_rows += 1
         handle = clean_handle(row.get("handle", ""))
         if not handle:
             logger.info("Skipping CSV row %d: unusable or empty handle", row_num)
             continue
 
-        if handle in members_by_handle:
+        consent = row.get("consent", "").strip().lower()
+        if handle in latest_by_handle:
             logger.info("Duplicate CSV handle %s at row %d: keeping latest row", handle, row_num)
-            del members_by_handle[handle]
+            del latest_by_handle[handle]
 
-        members_by_handle[handle] = {
-            "name": row.get("name", "").strip(),
-            "year": row.get("year", "").strip(),
-            "handle": handle,
-        }
+        latest_by_handle[handle] = (
+            row_num,
+            {
+                "name": row.get("name", "").strip(),
+                "year": row.get("year", "").strip(),
+                "handle": handle,
+            },
+            consent,
+        )
 
-    kept = list(members_by_handle.values())
+    kept: list[dict[str, str]] = []
+    for handle, (row_num, entry, consent) in latest_by_handle.items():
+        if consent != "yes":
+            logger.info(
+                "Skipping CSV handle %s (latest row %d): consent=%r is not 'yes'",
+                handle,
+                row_num,
+                consent,
+            )
+            continue
+        kept.append(entry)
+
     logger.info(
-        "CSV rows read: %d; consented: %d; kept after handle cleanup/dedup: %d",
+        "CSV rows read: %d; unique handles: %d; kept after consent filter: %d",
         total_rows,
-        consented_rows,
+        len(latest_by_handle),
         len(kept),
     )
     return kept

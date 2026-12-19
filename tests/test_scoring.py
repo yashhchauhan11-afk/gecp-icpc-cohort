@@ -519,6 +519,32 @@ def test_handle_cleanup_and_duplicate_keeps_latest(caplog: pytest.LogCaptureFixt
     assert "keeping latest row" in caplog.text
 
 
+def test_duplicate_handles_resolve_before_consent_filter() -> None:
+    csv_text = (
+        "name,year,handle,consent\n"
+        # yes then no -> removed
+        "Alice One,1st Year,alice_cf,yes\n"
+        "Alice One,1st Year,ALICE_CF,no\n"
+        # yes then blank -> removed
+        "Bob Blank,2nd Year,bob_cf,yes\n"
+        "Bob Blank,2nd Year,bob_cf,   \n"
+        # no then yes -> kept
+        "Charlie Two,2nd Year,charlie_cf,no\n"
+        "Charlie Two,3rd Year,CHARLIE_CF, Yes \n"
+        # yes then yes -> latest values kept
+        "Dev Old,1st Year,dev_cf,yes\n"
+        "Dev New,2nd Year,DEV_CF,YES\n"
+        # distinct second kept handle
+        "Esha Patel,4th Year,esha_cf,yes\n"
+    )
+    parsed = parse_members_csv(csv_text)
+    assert parsed == [
+        {"name": "Charlie Two", "year": "3rd Year", "handle": "charlie_cf"},
+        {"name": "Dev New", "year": "2nd Year", "handle": "dev_cf"},
+        {"name": "Esha Patel", "year": "4th Year", "handle": "esha_cf"},
+    ]
+
+
 def test_unrated_member_with_zero_submissions_is_verified_and_included(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
