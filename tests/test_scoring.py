@@ -243,12 +243,20 @@ def test_csv_consent_and_handle_normalization() -> None:
     assert [m["handle"] for m in parsed] == ["aarav_cp", "priya_cf", "rohan_unverified"]
 
 
-def test_offline_fixture_sync_and_verification_persistence(tmp_path: Path) -> None:
-    # Copy config and fixtures into isolated tmp_path so tests never touch repo public/data.json.
-    (tmp_path / "config").mkdir()
-    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
-    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
+def _copy_offline_configs(tmp_path: Path) -> None:
+    (tmp_path / "config").mkdir(exist_ok=True)
+    for name in ("scoring.json", "exam-weeks.json", "mock.json"):
         (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    season = json.loads((ROOT / "config" / "season.json").read_text(encoding="utf-8"))
+    season.setdefault("sheets", {})["membersCsvUrl"] = ""
+    season["sheets"]["squadsCsvUrl"] = ""
+    (tmp_path / "config" / "season.json").write_text(json.dumps(season), encoding="utf-8")
+
+
+def test_offline_fixture_sync_and_verification_persistence(tmp_path: Path) -> None:
+    # Copy config (with empty sheet URL) and fixtures into tmp_path so tests stay offline.
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
     (tmp_path / "tests" / "fixtures" / "members.sample.csv").write_text(
         (ROOT / "tests" / "fixtures" / "members.sample.csv").read_text(encoding="utf-8"),
         encoding="utf-8",
@@ -397,11 +405,9 @@ def test_user_status_stops_at_cutoff_and_retries_503_and_call_limit() -> None:
 
 
 def test_sync_preserves_old_member_data_on_failure(tmp_path: Path) -> None:
-    (tmp_path / "config").mkdir()
+    _copy_offline_configs(tmp_path)
     (tmp_path / "public").mkdir()
     (tmp_path / "tests" / "fixtures").mkdir(parents=True)
-    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
-        (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
     (tmp_path / "tests" / "fixtures" / "members.sample.csv").write_text(
         (ROOT / "tests" / "fixtures" / "members.sample.csv").read_text(encoding="utf-8"),
         encoding="utf-8",
@@ -438,10 +444,8 @@ def test_empty_csv_url_without_sample_writes_empty_data_and_makes_no_cf_calls(
 ) -> None:
     import scripts.sync as sync_mod
 
-    (tmp_path / "config").mkdir()
+    _copy_offline_configs(tmp_path)
     (tmp_path / "public").mkdir()
-    for name in ("season.json", "scoring.json", "exam-weeks.json", "mock.json"):
-        (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
 
     # Seed non-empty prior data.json to confirm empty URL without --sample/--fixtures writes empty members & squads.
     (tmp_path / "public" / "data.json").write_text(
