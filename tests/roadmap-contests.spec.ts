@@ -70,6 +70,16 @@ test.describe('Roadmap and Weekly contests pages', () => {
     });
 
     await page.clock.install({ time: new Date('2026-12-19T16:00:00Z') });
+    await page.route('**/contests.json', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          thisWeek: { name: '', url: '', note: '', weekStart: '' },
+          pastContests: [],
+        }),
+      });
+    });
     await page.goto('/contests');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Weekly contests' })).toBeVisible();

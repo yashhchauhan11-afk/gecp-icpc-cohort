@@ -53,12 +53,19 @@ export interface DataPayload {
   };
 }
 
+export interface SeasonalConfig {
+  name?: string;
+  from?: string;
+  to?: string;
+}
+
 export const SEASON_CONFIG = seasonConfig as {
   start: string;
   end: string;
   timezone: string;
   siteUrl?: string;
   repoPublic?: boolean;
+  seasonal?: SeasonalConfig;
   weeklyContest?: WeeklyContestConfig;
   sheets?: { membersCsvUrl?: string; squadsCsvUrl?: string };
   forms?: { joinUrl?: string; conductReportUrl?: string; report?: string };

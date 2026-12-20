@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import SEASON_CONFIG from '../config/season.json' with { type: 'json' };
 
 const HUB_PAGES = [
   {
@@ -51,7 +52,15 @@ test.describe('ICPC Hub pages', () => {
     await page.goto('/icpc');
     await expect(page.getByRole('heading', { level: 1, name: 'ICPC Hub' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'How ranking works' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Spot a mistake? Tell us' })).toHaveCount(0);
+    const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
+    const reportLinks = page.getByRole('link', { name: 'Spot a mistake? Tell us' });
+    if (reportUrl) {
+      await expect(reportLinks).toHaveCount(1);
+      await expect(reportLinks).toHaveAttribute('href', reportUrl);
+      await expect(reportLinks).toHaveAttribute('rel', 'noopener noreferrer');
+    } else {
+      await expect(reportLinks).toHaveCount(0);
+    }
 
     const hubNav = page.getByRole('navigation', { name: 'ICPC Hub pages' });
     for (const item of HUB_PAGES) {

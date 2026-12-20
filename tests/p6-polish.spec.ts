@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import SEASON_CONFIG from '../config/season.json' with { type: 'json' };
 import SAMPLE_DATA from './fixtures/data.sample.json' with { type: 'json' };
 
 async function mockCohortData(page: Page) {
@@ -44,9 +45,18 @@ test.describe('P6 polish, safety pages, a11y, and responsiveness', () => {
     await expect(page.locator('main')).toContainText('Protect privacy:');
     await expect(page.locator('main')).toContainText('No pressure to join:');
     await expect(page.locator('main')).toContainText('Report a concern:');
-    // forms.report is empty by default so neither footer nor Conduct renders external report links
-    await expect(page.getByRole('link', { name: 'Report a concern' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Spot a mistake? Tell us' })).toHaveCount(0);
+    const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
+    const concernLink = page.getByRole('link', { name: 'Report a concern' });
+    const mistakeLink = page.getByRole('link', { name: 'Spot a mistake? Tell us' });
+    if (reportUrl) {
+      await expect(concernLink).toHaveAttribute('href', reportUrl);
+      await expect(concernLink).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(mistakeLink).toHaveAttribute('href', reportUrl);
+      await expect(mistakeLink).toHaveAttribute('rel', 'noopener noreferrer');
+    } else {
+      await expect(concernLink).toHaveCount(0);
+      await expect(mistakeLink).toHaveCount(0);
+    }
 
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
@@ -62,7 +72,14 @@ test.describe('P6 polish, safety pages, a11y, and responsiveness', () => {
     await expect(page.locator('main')).toContainText(
       'The code repository is public. Earlier copies of the published data may remain in its history after removal.',
     );
-    await expect(page.getByRole('link', { name: 'Report a concern' })).toHaveCount(0);
+    if (reportUrl) {
+      await expect(page.getByRole('link', { name: 'Report a concern' })).toHaveAttribute(
+        'href',
+        reportUrl,
+      );
+    } else {
+      await expect(page.getByRole('link', { name: 'Report a concern' })).toHaveCount(0);
+    }
 
     await page.goto('/does-not-exist');
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();

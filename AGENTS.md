@@ -80,6 +80,7 @@ Subject: an ICPC practice room. The memorable thing is the balloon scoreboard. E
 - Motion: one moment only. On first load of Home, the top-5 balloons rise into place within 600 ms. No other entrance animations. Hover changes colour only. Respect `prefers-reduced-motion`.
 - Avoid: gradient washes, uppercase eyebrow labels, 01/02 numbering outside real sequences (Roadmap and Trial Sprint are real sequences), "arrow" suffixes on every link.
 - Top of every page: a slim strip with **MADE BY YASH CHAUHAN** in bold uppercase.
+- Seasonal decoration: static, low-contrast background art and one thin header garland are allowed when scoped to the active season. They must stay behind solid panels, carry no animation, and respect reduced motion.
 - Navigation: Home, Board, ICPC Hub, Roadmap, Squads. Mobile uses a bottom tab bar.
 
 ## Copy

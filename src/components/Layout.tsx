@@ -8,6 +8,11 @@ import {
   hasSavedThemePreference,
   type Theme,
 } from '../lib/theme';
+import {
+  getConfiguredSeasonName,
+  setSeasonalHidden,
+  syncSeasonalAttribute,
+} from '../lib/seasonal';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -19,6 +24,8 @@ const NAV_ITEMS = [
 
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [seasonalActive, setSeasonalActive] = useState<string | null>(() => syncSeasonalAttribute());
+  const configuredSeason = getConfiguredSeasonName();
 
   useEffect(() => {
     applyTheme(theme, false);
@@ -44,8 +51,13 @@ export function Layout() {
     applyTheme(next, true);
   };
 
+  const toggleSeasonal = () => {
+    setSeasonalHidden(Boolean(seasonalActive));
+    setSeasonalActive(syncSeasonalAttribute());
+  };
+
   return (
-    <div className="min-h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-dvh flex flex-col text-[var(--text)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[4px] focus:bg-[var(--surface)] focus:px-3 focus:py-2 focus:text-sm focus:text-[var(--text)] focus:outline focus:outline-2 focus:outline-[var(--focus)]"
@@ -63,6 +75,13 @@ export function Layout() {
           </span>
         </div>
       </div>
+
+      {seasonalActive === 'winter' && (
+        <div
+          aria-hidden="true"
+          className="winter-garland border-b border-[var(--line)]"
+        />
+      )}
 
       <header className="border-b border-[var(--line)] bg-[var(--bg)]">
         <div className="mx-auto flex w-full max-w-[72rem] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
@@ -117,7 +136,16 @@ export function Layout() {
       <footer className="border-t border-[var(--line)] bg-[var(--bg)] pb-20 md:pb-0">
         <div className="mx-auto flex w-full max-w-[72rem] flex-wrap items-center justify-between gap-4 px-4 py-5 text-sm text-[var(--muted)] sm:px-6">
           <p>Government Engineering College, Patan — ICPC practice cohort</p>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
+            {configuredSeason === 'winter' && (
+              <button
+                type="button"
+                onClick={toggleSeasonal}
+                className="cursor-pointer hover:text-[var(--text)]"
+              >
+                {seasonalActive ? 'Hide winter decorations' : 'Show winter decorations'}
+              </button>
+            )}
             {showReportLink && (
               <a
                 href={reportUrl}
