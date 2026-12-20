@@ -61,7 +61,7 @@ test.describe('P6 polish, safety pages, a11y, and responsiveness', () => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
     await expect(page.locator('main')).toContainText(
-      'Name, year, Codeforces handle and practice statistics for members who answered yes to consent.',
+      'Name, year, Codeforces handle, join date, Founding member badge (for early members), and practice statistics for members who answered yes to consent.',
     );
     await expect(page.locator('main')).toContainText(
       'Only name, year, handle and consent. Never phone or email.',

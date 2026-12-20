@@ -9,6 +9,11 @@
     "from": "2026-12-01",
     "to": "2027-02-28"
   },
+  "earlyBoard": {
+    "exampleUntilMembers": 5,
+    "foundingBadgeCount": 15,
+    "foundingBadgeUntil": "2027-01-31"
+  },
   "weeklyContest": {
     "day": "Saturday",
     "time": "20:00",

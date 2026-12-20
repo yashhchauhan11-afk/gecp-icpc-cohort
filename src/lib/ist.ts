@@ -154,6 +154,19 @@ export function formatShortDate(iso: string): string {
   });
 }
 
+export function formatShortDateWithYear(iso: string): string {
+  const d = parseIsoDateUtc(iso);
+  if (Number.isNaN(d.getTime())) {
+    return iso;
+  }
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 /** Return true when weekStart (YYYY-MM-DD) is set and more than 7 days before today in IST. */
 export function isWeekStartStale(
   weekStart: string | undefined | null,

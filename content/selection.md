@@ -53,6 +53,7 @@ Read full college rules on the [ICPC eligibility page](/icpc/eligibility).
 ## Fair play and rules
 
 - The scoring formula is open to everyone.
+- On the board, equal scores are listed by join date. This does not affect team selection.
 - Rule changes get a dated note in the changelog below.
 - Nobody sees your data without consent on the [privacy page](/privacy).
 

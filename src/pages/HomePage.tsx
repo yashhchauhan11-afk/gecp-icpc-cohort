@@ -3,9 +3,20 @@ import { Link } from 'react-router-dom';
 import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
+import { ExampleBoardPanel } from '../components/ExampleBoardPanel';
 import { PageIntro } from '../components/PageIntro';
-import { rankWeeklyMembers, SEASON_CONFIG } from '../lib/data';
-import { formatShortDate, getCurrentIstWeekStart, getNextWeeklyContest } from '../lib/ist';
+import {
+  getMemberWeek,
+  getNewestMembers,
+  rankWeeklyMembers,
+  SEASON_CONFIG,
+} from '../lib/data';
+import {
+  formatShortDate,
+  formatShortDateWithYear,
+  getCurrentIstWeekStart,
+  getNextWeeklyContest,
+} from '../lib/ist';
 import { useCohortData } from '../lib/useCohortData';
 
 function padTwo(value: number): string {
@@ -25,7 +36,17 @@ export function HomePage() {
 
   const currentWeekStart = getCurrentIstWeekStart(now);
   const countdown = getNextWeeklyContest(SEASON_CONFIG.weeklyContest, now);
-  const topFive = data ? rankWeeklyMembers(data.members, currentWeekStart, 1).slice(0, 5) : [];
+  const verifiedMembers = data ? data.members.filter((m) => m.verified) : [];
+  const joinedCount = verifiedMembers.length;
+  const weeklySolvesTotal = verifiedMembers.reduce(
+    (sum, member) => sum + getMemberWeek(member, currentWeekStart).solves,
+    0,
+  );
+  const topFive = data ? rankWeeklyMembers(verifiedMembers, currentWeekStart, 1).slice(0, 5) : [];
+  const newestMembers = joinedCount > 0 ? getNewestMembers(verifiedMembers, 5) : [];
+  const exampleUntil = SEASON_CONFIG.earlyBoard?.exampleUntilMembers ?? 5;
+  const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
+  const showExampleBoard = Boolean(!loading && !error && data && joinedCount < exampleUntil);
 
   return (
     <PageIntro
@@ -44,6 +65,24 @@ export function HomePage() {
           How selection works
         </Link>
       </div>
+
+      {!loading && !error && (joinedCount > 0 || weeklySolvesTotal > 0) && (
+        <div
+          aria-label="Cohort counters"
+          className="flex flex-wrap items-center gap-3 text-xs font-medium text-[var(--muted)]"
+        >
+          {joinedCount > 0 && (
+            <span className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 tabular-nums text-[var(--text)]">
+              {joinedCount} {joinedCount === 1 ? 'member' : 'members'} joined
+            </span>
+          )}
+          {weeklySolvesTotal > 0 && (
+            <span className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 tabular-nums text-[var(--text)]">
+              {weeklySolvesTotal} quality {weeklySolvesTotal === 1 ? 'solve' : 'solves'} this week
+            </span>
+          )}
+        </div>
+      )}
 
       {countdown && (
         <section
@@ -109,10 +148,10 @@ export function HomePage() {
 
         {!loading && error && <DataErrorNotice message={error} onRetry={retry} />}
 
-        {!loading && !error && topFive.length === 0 && (
+        {!loading && !error && joinedCount === 0 && (
           <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-3">
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
-              No points have been logged for this week yet. Join the cohort and verify your Codeforces handle to appear on the board.
+              No one is on the board yet. Be the first name here. The first {foundingCount} members get a Founding member badge.
             </p>
             <div>
               <Link to="/join" className="btn-primary">
@@ -162,12 +201,50 @@ export function HomePage() {
           </div>
         )}
 
+        {!loading && !error && joinedCount > 0 && topFive.length < 5 && (
+          <div
+            aria-label="Newest members"
+            className="space-y-3 border-t border-[var(--line)] pt-4"
+          >
+            <h3 className="font-heading text-base font-semibold text-[var(--text)]">
+              Newest members
+            </h3>
+            <ul className="divide-y divide-[var(--line)] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-4">
+              {newestMembers.map((member) => (
+                <li
+                  key={member.handle}
+                  className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      to={`/u/${encodeURIComponent(member.handle)}`}
+                      className="font-medium text-[var(--text)] hover:underline"
+                    >
+                      {member.name}
+                    </Link>
+                    <span className="ml-2 text-xs text-[var(--muted)]">
+                      {member.handle} · {member.year}
+                    </span>
+                  </div>
+                  <span className="tabular-nums text-xs text-[var(--muted)]">
+                    {member.verifiedOn
+                      ? `Joined ${formatShortDateWithYear(member.verifiedOn)}`
+                      : 'Verified'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="border-t border-[var(--line)] pt-3">
           <Link to="/board" className="text-sm font-medium text-[var(--text)] hover:underline">
             View full scoreboard
           </Link>
         </div>
       </section>
+
+      {showExampleBoard && <ExampleBoardPanel />}
     </PageIntro>
   );
 }

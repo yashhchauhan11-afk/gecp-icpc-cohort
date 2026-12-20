@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
+import { ExampleBoardPanel } from '../components/ExampleBoardPanel';
 import { PageIntro } from '../components/PageIntro';
 import {
   getMemberWeek,
   rankSeasonMembers,
   rankWeeklyMembers,
+  SEASON_CONFIG,
   type MemberRecord,
 } from '../lib/data';
 import { formatShortDate, getCurrentIstWeekStart } from '../lib/ist';
@@ -29,6 +31,10 @@ export function BoardPage() {
 
   const currentWeekStart = getCurrentIstWeekStart();
   const allMembers: MemberRecord[] = data?.members ?? [];
+  const verifiedCount = allMembers.filter((m) => m.verified).length;
+  const exampleUntil = SEASON_CONFIG.earlyBoard?.exampleUntilMembers ?? 5;
+  const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
+  const showExampleBoard = Boolean(!loading && !error && data && verifiedCount < exampleUntil);
 
   const yearOptions = Array.from(
     new Set(allMembers.map((m) => m.year).filter((y) => y.trim().length > 0)),
@@ -166,7 +172,7 @@ export function BoardPage() {
         {!loading && !error && allMembers.length === 0 && (
           <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-3">
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
-              No verified members are on the board yet. Submit your handle and set your Codeforces organization to GECP-ICPC to join.
+              No one is on the board yet. Be the first name here. The first {foundingCount} members get a Founding member badge.
             </p>
             <div>
               <Link to="/join" className="btn-primary">
@@ -211,6 +217,18 @@ export function BoardPage() {
                         <span className="ml-2 text-xs text-[var(--muted)]">
                           {row.member.year} · {formatRating(row.member.rating)}
                         </span>
+                        {row.member.badges.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {row.member.badges.map((badge) => (
+                              <span
+                                key={badge}
+                                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text)]"
+                              >
+                                {badge}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-4 text-[var(--muted)]">{row.member.handle}</td>
                       <td className="py-3 pr-4">
@@ -245,6 +263,18 @@ export function BoardPage() {
                       <p className="text-xs text-[var(--muted)]">
                         {row.member.handle} · {row.member.year} · {formatRating(row.member.rating)}
                       </p>
+                      {row.member.badges.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {row.member.badges.map((badge) => (
+                            <span
+                              key={badge}
+                              className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text)]"
+                            >
+                              {badge}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <span className="shrink-0 tabular-nums text-sm font-semibold text-[var(--text)]">
                       {row.points} pts
@@ -292,6 +322,18 @@ export function BoardPage() {
                           <span className="ml-2 text-xs text-[var(--muted)]">
                             {member.year} · {formatRating(member.rating)}
                           </span>
+                          {member.badges.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              {member.badges.map((badge) => (
+                                <span
+                                  key={badge}
+                                  className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text)]"
+                                >
+                                  {badge}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 pr-4 text-[var(--muted)]">{member.handle}</td>
                         <td className="py-3 pr-4">
@@ -338,6 +380,18 @@ export function BoardPage() {
                         <p className="text-xs text-[var(--muted)]">
                           {member.handle} · {member.year} · {formatRating(member.rating)}
                         </p>
+                        {member.badges.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {member.badges.map((badge) => (
+                              <span
+                                key={badge}
+                                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text)]"
+                              >
+                                {badge}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <span className="shrink-0 tabular-nums text-sm font-semibold text-[var(--text)]">
                         {member.score.total.toFixed(1)} / 100
@@ -371,6 +425,8 @@ export function BoardPage() {
           </div>
         )}
       </div>
+
+      {showExampleBoard && <ExampleBoardPanel />}
     </PageIntro>
   );
 }

@@ -59,6 +59,12 @@ export interface SeasonalConfig {
   to?: string;
 }
 
+export interface EarlyBoardConfig {
+  exampleUntilMembers?: number;
+  foundingBadgeCount?: number;
+  foundingBadgeUntil?: string;
+}
+
 export const SEASON_CONFIG = seasonConfig as {
   start: string;
   end: string;
@@ -66,6 +72,7 @@ export const SEASON_CONFIG = seasonConfig as {
   siteUrl?: string;
   repoPublic?: boolean;
   seasonal?: SeasonalConfig;
+  earlyBoard?: EarlyBoardConfig;
   weeklyContest?: WeeklyContestConfig;
   sheets?: { membersCsvUrl?: string; squadsCsvUrl?: string };
   forms?: { joinUrl?: string; conductReportUrl?: string; report?: string };
@@ -122,8 +129,15 @@ export interface RankedWeeklyRow {
   points: number;
 }
 
+function compareVerifiedOnAsc(a?: string, b?: string): number {
+  const left = a?.trim() || '\uffff';
+  const right = b?.trim() || '\uffff';
+  return left.localeCompare(right);
+}
+
 /**
- * Rank members for a given IST week: descending by weekly league points, then ascending by handle.
+ * Rank members for a given IST week: descending by weekly league points,
+ * then ascending by verifiedOn date, then ascending by handle.
  * When minPoints > 0 (e.g. Home top-5), rank reflects the filtered list.
  */
 export function rankWeeklyMembers(
@@ -142,6 +156,10 @@ export function rankWeeklyMembers(
       if (b.points !== a.points) {
         return b.points - a.points;
       }
+      const verifiedCmp = compareVerifiedOnAsc(a.member.verifiedOn, b.member.verifiedOn);
+      if (verifiedCmp !== 0) {
+        return verifiedCmp;
+      }
       return a.member.handle.toLowerCase().localeCompare(b.member.handle.toLowerCase());
     });
 
@@ -151,12 +169,16 @@ export function rankWeeklyMembers(
   }));
 }
 
-/** Rank members by season total score descending, then ascending by handle. */
+/** Rank members by season total score descending, then verifiedOn ascending, then handle ascending. */
 export function rankSeasonMembers(members: MemberRecord[]): Array<{ rank: number; member: MemberRecord }> {
   return [...members]
     .sort((a, b) => {
       if (b.score.total !== a.score.total) {
         return b.score.total - a.score.total;
+      }
+      const verifiedCmp = compareVerifiedOnAsc(a.verifiedOn, b.verifiedOn);
+      if (verifiedCmp !== 0) {
+        return verifiedCmp;
       }
       return a.handle.toLowerCase().localeCompare(b.handle.toLowerCase());
     })
@@ -164,6 +186,22 @@ export function rankSeasonMembers(members: MemberRecord[]): Array<{ rank: number
       rank: index + 1,
       member,
     }));
+}
+
+/** Return the most recently verified members (newest verifiedOn first, then handle). */
+export function getNewestMembers(members: MemberRecord[], limit = 5): MemberRecord[] {
+  return members
+    .filter((m) => m.verified)
+    .slice()
+    .sort((a, b) => {
+      const left = a.verifiedOn?.trim() || '';
+      const right = b.verifiedOn?.trim() || '';
+      if (left !== right) {
+        return right.localeCompare(left);
+      }
+      return a.handle.toLowerCase().localeCompare(b.handle.toLowerCase());
+    })
+    .slice(0, limit);
 }
 
 export function describeBalloons(balloons: number[]): string {
