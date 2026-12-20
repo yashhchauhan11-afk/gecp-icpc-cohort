@@ -1,49 +1,49 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { BalloonGlyph } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import { SEASON_CONFIG } from '../lib/data';
+import { parseHandleInput, type HandleParseResult } from '../lib/handle';
 import { isSafeHttpUrl } from '../lib/url';
 import { useCohortData } from '../lib/useCohortData';
 
-function cleanHandleInput(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return '';
-  }
-  const match = /codeforces\.com\/profile\/([^/?#\s]+)/i.exec(trimmed);
-  const extracted = match ? match[1] : trimmed;
-  return extracted.replace(/[\s@]+/g, '').toLowerCase();
-}
+const CF_REGISTER_URL = 'https://codeforces.com/register';
 
 export function JoinPage() {
   const { data, loading, error, retry } = useCohortData();
   const [handleInput, setHandleInput] = useState('');
-  const [checkedHandle, setCheckedHandle] = useState<string | null>(null);
+  const [statusQuery, setStatusQuery] = useState<HandleParseResult | null>(null);
+  const step2HeadingRef = useRef<HTMLHeadingElement>(null);
 
   const joinUrl = SEASON_CONFIG.forms?.joinUrl?.trim() ?? '';
   const hasJoinUrl = isSafeHttpUrl(joinUrl);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const cleaned = cleanHandleInput(handleInput);
-    setCheckedHandle(cleaned || '');
+    setStatusQuery(parseHandleInput(handleInput));
   };
 
-  const matchedMember =
-    checkedHandle && data
-      ? data.members.find((m) => m.handle.toLowerCase() === checkedHandle) ?? null
-      : null;
+  const handleSkipToStep2 = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const target = step2HeadingRef.current;
+    if (!target) {
+      return;
+    }
+    target.scrollIntoView({ behavior: 'auto' });
+    target.focus();
+  };
 
-  const isFailedHandle =
-    checkedHandle && data
-      ? data.meta.failedHandles.some((h) => h.toLowerCase() === checkedHandle)
-      : false;
+  const searchedHandle = statusQuery?.kind === 'handle' ? statusQuery.handle : '';
+  const matchedMember =
+    searchedHandle && data
+      ? data.members.find((m) => m.handle.toLowerCase() === searchedHandle) ?? null
+      : null;
 
   return (
     <PageIntro
       title="Join the cohort"
-      description="Follow three steps to join the GECP ICPC practice cohort and verify your Codeforces handle."
+      description="Follow four steps to join the GECP ICPC practice cohort and verify your Codeforces handle."
     >
       <div>
         <Link
@@ -54,14 +54,67 @@ export function JoinPage() {
         </Link>
       </div>
 
+      <section
+        id="step-create-account"
+        aria-labelledby="step-1-heading"
+        className="rounded-[10px] border-2 border-[var(--balloon-1)] bg-[var(--surface)] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+          <BalloonGlyph color="var(--balloon-1)" />
+          <span>1. Create your Codeforces account (skip if you already have one)</span>
+        </div>
+
+        <h2
+          id="step-1-heading"
+          className="font-heading text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
+        >
+          No Codeforces account yet? Start here.
+        </h2>
+
+        <p className="max-w-[75ch] text-sm leading-relaxed text-[var(--muted)] sm:text-base">
+          Codeforces is where our practice problems and contests live. Your solved problems are counted from your Codeforces account, so you need one first.
+        </p>
+
+        <div className="flex flex-col items-start gap-2.5">
+          <a
+            href={CF_REGISTER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-primary min-h-[48px] w-full sm:w-auto px-5 py-3 text-base"
+          >
+            Create my Codeforces account
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+
+          <a
+            href="#step-fill-form"
+            onClick={handleSkipToStep2}
+            className="text-sm font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+          >
+            I already have an account
+          </a>
+        </div>
+
+        <ul className="max-w-[75ch] list-disc space-y-1.5 pl-5 text-sm text-[var(--muted)]">
+          <li>Pick a username you are happy to show publicly.</li>
+          <li>Confirm your email when Codeforces asks.</li>
+          <li>Remember your username: you will type it in the form.</li>
+        </ul>
+      </section>
+
       <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-5">
-        <ol className="space-y-5">
+        <ol start={2} className="space-y-5">
           <li className="space-y-2 border-b border-[var(--line)] pb-5">
-            <h2 className="font-heading text-lg font-semibold text-[var(--text)]">
-              1. Fill the registration form
+            <h2
+              id="step-fill-form"
+              ref={step2HeadingRef}
+              tabIndex={-1}
+              className="inline-block rounded-[4px] font-heading text-lg font-semibold text-[var(--text)] focus:outline focus:outline-2 focus:outline-[var(--focus)] focus:outline-offset-2"
+            >
+              2. Fill the registration form
             </h2>
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
-              The form collects only your name, academic year, Codeforces handle, and consent. Never phone numbers or email addresses.
+              The form collects only your name, academic year, Codeforces handle, and consent. Never phone numbers or email addresses. Type your Codeforces username exactly. Not your email.
             </p>
             <div>
               {hasJoinUrl ? (
@@ -81,9 +134,9 @@ export function JoinPage() {
             </div>
           </li>
 
-          <li className="space-y-2 border-b border-[var(--line)] pb-5">
+          <li id="step-organization" className="space-y-2 border-b border-[var(--line)] pb-5">
             <h2 className="font-heading text-lg font-semibold text-[var(--text)]">
-              2. Set your Codeforces Organization to GECP-ICPC
+              3. Set your Codeforces Organization to GECP-ICPC
             </h2>
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
               Open your Codeforces profile settings and set your Organization field to{' '}
@@ -94,99 +147,112 @@ export function JoinPage() {
             </p>
           </li>
 
-          <li className="space-y-2">
+          <li id="step-check-status" className="space-y-4">
             <h2 className="font-heading text-lg font-semibold text-[var(--text)]">
-              3. Check your status after the next sync
+              4. Check your status
             </h2>
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
-              The cohort data refreshes automatically every 6 hours. Enter your Codeforces handle below to check whether your account is verified and listed.
+              The cohort data refreshes automatically every 6 hours. Enter your Codeforces username below to check whether your account is verified and listed.
             </p>
+
+            <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[14rem] flex-1 max-w-sm space-y-1.5">
+                <label
+                  htmlFor="check-handle-input"
+                  className="block text-xs font-medium text-[var(--muted)]"
+                >
+                  Codeforces username
+                </label>
+                <input
+                  id="check-handle-input"
+                  type="text"
+                  value={handleInput}
+                  onChange={(e) => setHandleInput(e.target.value)}
+                  placeholder="e.g. YASHH7"
+                  className="w-full rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)]"
+                />
+              </div>
+              <button type="submit" className="btn-primary cursor-pointer">
+                Check my status
+              </button>
+            </form>
+
+            {statusQuery !== null && (
+              <div
+                aria-live="polite"
+                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 text-sm"
+              >
+                {statusQuery.kind === 'empty' && (
+                  <p className="text-[var(--muted)]">
+                    Type your Codeforces username above (for example,{' '}
+                    <code className="text-[var(--text)]">YASHH7</code>) to check your status.
+                  </p>
+                )}
+
+                {statusQuery.kind === 'email' && (
+                  <p className="text-[var(--muted)]">
+                    That looks like an email address. Type your Codeforces username.
+                  </p>
+                )}
+
+                {statusQuery.kind === 'handle' && loading && (
+                  <p className="text-[var(--muted)]">Checking latest cohort data…</p>
+                )}
+
+                {statusQuery.kind === 'handle' && !loading && error && (
+                  <DataErrorNotice message={error} onRetry={retry} />
+                )}
+
+                {statusQuery.kind === 'handle' && !loading && !error && matchedMember && (
+                  <div className="space-y-2">
+                    <p className="font-medium text-[var(--text)]">You are on the board.</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {matchedMember.name} ({matchedMember.handle}) · {matchedMember.year} · Rating:{' '}
+                      {matchedMember.rating !== null ? matchedMember.rating : 'Unrated'}
+                      {matchedMember.verifiedOn ? ` · Verified on ${matchedMember.verifiedOn}` : ''}
+                    </p>
+                    <div>
+                      <Link
+                        to={`/u/${encodeURIComponent(matchedMember.handle)}`}
+                        className="btn-secondary"
+                      >
+                        Open profile ({matchedMember.handle})
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
+                {statusQuery.kind === 'handle' && !loading && !error && !matchedMember && (
+                  <div className="space-y-2.5 text-[var(--muted)]">
+                    <p className="font-medium text-[var(--text)]">
+                      We cannot see this handle yet.
+                    </p>
+                    <ol className="list-decimal space-y-1 pl-5 text-xs">
+                      <li>You created a Codeforces account.</li>
+                      <li>
+                        Your Organization is set to <code className="text-[var(--text)]">GECP-ICPC</code>.
+                      </li>
+                      <li>You typed the same username in the form.</li>
+                      <li>The next update has run. It happens every 6 hours.</li>
+                    </ol>
+                    <p className="text-xs">
+                      <a
+                        href={CF_REGISTER_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+                      >
+                        Create my Codeforces account
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </li>
         </ol>
       </div>
-
-      <section
-        aria-label="Check my status"
-        className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4"
-      >
-        <h2 className="font-heading text-lg font-semibold text-[var(--text)]">
-          Check my status
-        </h2>
-
-        <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[14rem] flex-1 max-w-sm space-y-1.5">
-            <label htmlFor="check-handle-input" className="block text-xs font-medium text-[var(--muted)]">
-              Codeforces handle
-            </label>
-            <input
-              id="check-handle-input"
-              type="text"
-              value={handleInput}
-              onChange={(e) => setHandleInput(e.target.value)}
-              placeholder="e.g. YASHH7"
-              className="w-full rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)]"
-            />
-          </div>
-          <button type="submit" className="btn-primary cursor-pointer">
-            Check my status
-          </button>
-        </form>
-
-        {checkedHandle !== null && (
-          <div
-            aria-live="polite"
-            className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 text-sm"
-          >
-            {checkedHandle === '' && (
-              <p className="text-[var(--muted)]">
-                Enter your Codeforces handle above (for example, <code className="text-[var(--text)]">YASHH7</code>) to check your verification status.
-              </p>
-            )}
-
-            {checkedHandle !== '' && loading && (
-              <p className="text-[var(--muted)]">Checking latest cohort data…</p>
-            )}
-
-            {checkedHandle !== '' && !loading && error && (
-              <DataErrorNotice message={error} onRetry={retry} />
-            )}
-
-            {checkedHandle !== '' && !loading && !error && matchedMember && (
-              <div className="space-y-2">
-                <p className="font-medium text-[var(--text)]">
-                  Verified: {matchedMember.name} ({matchedMember.handle})
-                </p>
-                <p className="text-xs text-[var(--muted)]">
-                  {matchedMember.year} · Rating:{' '}
-                  {matchedMember.rating !== null ? matchedMember.rating : 'Unrated'}
-                  {matchedMember.verifiedOn ? ` · Verified on ${matchedMember.verifiedOn}` : ''}
-                </p>
-                <div>
-                  <Link
-                    to={`/u/${encodeURIComponent(matchedMember.handle)}`}
-                    className="btn-secondary"
-                  >
-                    Open my profile
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {checkedHandle !== '' && !loading && !error && !matchedMember && (
-              <div className="space-y-1.5 text-[var(--muted)]">
-                <p className="font-medium text-[var(--text)]">
-                  Handle <code className="text-[var(--text)]">{checkedHandle}</code> is not listed yet.
-                </p>
-                <p className="max-w-[75ch] text-xs">
-                  {isFailedHandle
-                    ? 'This handle could not be fetched from Codeforces during the last sync. Double-check the spelling in your registration form and verify it exists on Codeforces.'
-                    : 'Make sure you submitted the form with consent set to yes, set your Codeforces Organization to GECP-ICPC, and check again after the next 6-hour sync.'}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
     </PageIntro>
   );
 }

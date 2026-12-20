@@ -70,6 +70,10 @@ Read full college rules on the [ICPC eligibility page](/icpc/eligibility).
 
 Start with 800-rated problems and the club roadmap. Everyone builds speed step by step.
 
+### I do not have a Codeforces account
+
+Create one first. It takes about two minutes. Then fill the form.
+
 ### Can I use Java or Python?
 
 Yes, Codeforces accepts both languages. For ICPC rounds, follow the team language policy shown above.

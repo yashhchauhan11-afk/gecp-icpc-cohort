@@ -1,6 +1,40 @@
 import { expect, test, type Page } from '@playwright/test';
 import SAMPLE_DATA from './fixtures/data.sample.json' with { type: 'json' };
 
+function parseRgbOrHex(color: string): [number, number, number] {
+  const trimmed = color.trim();
+  const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(trimmed);
+  if (rgbMatch) {
+    return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+  }
+  let clean = trimmed.replace(/^#/, '');
+  if (clean.length === 3) {
+    clean = clean
+      .split('')
+      .map((ch) => ch + ch)
+      .join('');
+  }
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(rgbA: [number, number, number], rgbB: [number, number, number]): number {
+  const l1 = relativeLuminance(rgbA);
+  const l2 = relativeLuminance(rgbB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
 async function mockDataJson(page: Page, payload: unknown = SAMPLE_DATA) {
   await page.route('**/data.json', async (route) => {
     await route.fulfill({
@@ -12,42 +46,180 @@ async function mockDataJson(page: Page, payload: unknown = SAMPLE_DATA) {
 }
 
 test.describe('Join, Squads, and Trial Sprint flows', () => {
-  test('Join page shows three steps, no-phone/email notice, and Check my status lookup', async ({
+  test('Join page shows four steps, prominent Step 1 account card, skip link focus, status checks, and a11y', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         consoleErrors.push(msg.text());
       }
     });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await mockDataJson(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/join');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Join the cohort' })).toBeVisible();
-    await expect(page.getByText('Never phone numbers or email addresses.', { exact: false })).toBeVisible();
-    await expect(page.getByText('GECP-ICPC', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText('Follow four steps', { exact: false })).toBeVisible();
+
+    // Step 1 card copy, amber border, register CTA, and tips
+    const step1Card = page.locator('#step-create-account');
+    await expect(
+      step1Card.getByRole('heading', { level: 2, name: 'No Codeforces account yet? Start here.' }),
+    ).toBeVisible();
+    await expect(step1Card).toContainText(
+      '1. Create your Codeforces account (skip if you already have one)',
+    );
+    await expect(step1Card).toContainText(
+      'Codeforces is where our practice problems and contests live. Your solved problems are counted from your Codeforces account, so you need one first.',
+    );
+    await expect(step1Card).toContainText('Pick a username you are happy to show publicly.');
+    await expect(step1Card).toContainText('Confirm your email when Codeforces asks.');
+    await expect(step1Card).toContainText(
+      'Remember your username: you will type it in the form.',
+    );
+
+    const borderWidth = await step1Card.evaluate((el) => getComputedStyle(el).borderTopWidth);
+    expect(borderWidth).toBe('2px');
+
+    const registerLink = step1Card.getByRole('link', { name: /Create my Codeforces account/ });
+    await expect(registerLink).toHaveAttribute('href', 'https://codeforces.com/register');
+    await expect(registerLink).toHaveAttribute('target', '_blank');
+    await expect(registerLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(registerLink).toContainText('(opens in a new tab)');
+    const btnBox = await registerLink.boundingBox();
+    expect(btnBox?.height ?? 0).toBeGreaterThanOrEqual(48);
+
+    // Step 2-4 headings and copy
+    const step2Heading = page.getByRole('heading', { level: 2, name: '2. Fill the registration form' });
+    await expect(step2Heading).toHaveAttribute('tabindex', '-1');
+    await expect(page.locator('main')).toContainText('Never phone numbers or email addresses.');
+    await expect(page.locator('main')).toContainText(
+      'Type your Codeforces username exactly. Not your email.',
+    );
+    await expect(
+      page.getByRole('heading', {
+        level: 2,
+        name: '3. Set your Codeforces Organization to GECP-ICPC',
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: '4. Check your status' }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open registration form' })).toHaveAttribute(
       'href',
       'https://forms.gle/7Y5U7L9o2ftTZgLp8',
     );
 
-    // Verified handle lookup (accepts profile URL or @handle).
-    await page.getByLabel('Codeforces handle').fill('https://codeforces.com/profile/AARAV_CP');
+    // Skip link moves keyboard focus cleanly to Step 2 heading with visible focus outline
+    await page.getByRole('link', { name: 'I already have an account' }).click();
+    await expect(step2Heading).toBeFocused();
+    const step2Outline = await step2Heading.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(step2Outline).not.toBe('none');
+
+    // Keyboard tab order from Step 1 onward reaches Step 2 button
+    await registerLink.focus();
+    await expect(registerLink).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'I already have an account' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Open registration form' })).toBeFocused();
+
+    // Check my status: empty input
+    await page.getByLabel('Codeforces username').fill('   ');
     await page.getByRole('button', { name: 'Check my status' }).click();
-    await expect(page.getByText('Verified: Aarav Patel (aarav_cp)')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open my profile' })).toHaveAttribute(
+    await expect(page.locator('main')).toContainText('Type your Codeforces username above');
+    await expect(page.locator('main')).not.toContainText('We cannot see this handle yet.');
+
+    // Check my status: email address warning
+    await page.getByLabel('Codeforces username').fill('student@gecp.ac.in');
+    await page.getByRole('button', { name: 'Check my status' }).click();
+    await expect(
+      page.getByText('That looks like an email address. Type your Codeforces username.'),
+    ).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('We cannot see this handle yet.');
+
+    // Check my status: verified handle via profile URL
+    await page
+      .getByLabel('Codeforces username')
+      .fill('  https://codeforces.com/profile/AARAV_CP  ');
+    await page.getByRole('button', { name: 'Check my status' }).click();
+    await expect(page.getByText('You are on the board.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Open profile \(aarav_cp\)/i })).toHaveAttribute(
       'href',
       '/u/aarav_cp',
     );
 
-    // Unlisted handle lookup.
-    await page.getByLabel('Codeforces handle').fill('@someone_new');
+    // Check my status: verified handle via @handle
+    await page.getByLabel('Codeforces username').fill(' @aarav_cp ');
     await page.getByRole('button', { name: 'Check my status' }).click();
-    await expect(page.getByText('Handle someone_new is not listed yet.')).toBeVisible();
+    await expect(page.getByText('You are on the board.')).toBeVisible();
+
+    // Check my status: unlisted handle checklist and repeated Step 1 link
+    await page.getByLabel('Codeforces username').fill('@someone_new');
+    await page.getByRole('button', { name: 'Check my status' }).click();
+    const statusBox = page.locator('#step-check-status [aria-live="polite"]');
+    await expect(statusBox).toContainText('We cannot see this handle yet.');
+    await expect(statusBox).toContainText('You created a Codeforces account.');
+    await expect(statusBox).toContainText('Your Organization is set to GECP-ICPC.');
+    await expect(statusBox).toContainText('You typed the same username in the form.');
+    await expect(statusBox).toContainText('The next update has run. It happens every 6 hours.');
+    const retryRegisterLink = statusBox.getByRole('link', { name: /Create my Codeforces account/ });
+    await expect(retryRegisterLink).toHaveAttribute('href', 'https://codeforces.com/register');
+    await expect(retryRegisterLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(retryRegisterLink).toContainText('(opens in a new tab)');
+
+    // Contrast check in both dark and light themes
+    for (const theme of ['dark', 'light'] as const) {
+      if (theme === 'light') {
+        await page.getByRole('button', { name: /Switch to light theme/i }).click();
+      }
+      const vals = await page.evaluate(() => {
+        const s = getComputedStyle(document.documentElement);
+        return {
+          surface: s.getPropertyValue('--surface').trim(),
+          text: s.getPropertyValue('--text').trim(),
+          muted: s.getPropertyValue('--muted').trim(),
+          btnBg: s.getPropertyValue('--btn-primary-bg').trim(),
+          btnText: s.getPropertyValue('--btn-primary-text').trim(),
+        };
+      });
+      expect(
+        contrastRatio(parseRgbOrHex(vals.text), parseRgbOrHex(vals.surface)),
+        `${theme} text on surface`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(parseRgbOrHex(vals.muted), parseRgbOrHex(vals.surface)),
+        `${theme} muted on surface`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(parseRgbOrHex(vals.btnText), parseRgbOrHex(vals.btnBg)),
+        `${theme} primary button contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // 360px responsive layout & full-width Step 1 CTA button
+    await page.setViewportSize({ width: 360, height: 740 });
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+    const mobileBtnBox = await registerLink.boundingBox();
+    const cardBox = await step1Card.boundingBox();
+    expect(mobileBtnBox?.width ?? 0).toBeGreaterThan((cardBox?.width ?? 320) * 0.8);
+
+    // /selection includes new FAQ entry
+    await page.goto('/selection');
+    await expect(page.locator('#questions')).toContainText('I do not have a Codeforces account');
+    await expect(page.locator('#questions')).toContainText(
+      'Create one first. It takes about two minutes. Then fill the form.',
+    );
 
     expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 
   test('Squads page shows verified handles only, sanitizes messages, and fits 390px', async ({
