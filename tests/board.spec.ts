@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import SEASON_CONFIG from '../config/season.json' with { type: 'json' };
 import SAMPLE_DATA from './fixtures/data.sample.json' with { type: 'json' };
 
 async function mockDataJson(page: Page, payload: unknown = SAMPLE_DATA) {
@@ -129,7 +130,9 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     await expect(page.getByLabel('Rating and streak summary')).toContainText('3 weeks');
     await expect(page.getByLabel('Rating and streak summary')).toContainText('3-week streak');
     await expect(page.getByLabel('Weekly practice bars')).toContainText('Week of 4 Jan');
-    await expect(page.getByLabel('Season solve heatmap')).toContainText('2027-01-01 to 2027-06-30');
+    await expect(page.getByLabel('Season solve heatmap')).toContainText(
+      `${SEASON_CONFIG.start} to ${SEASON_CONFIG.end}`,
+    );
     await expect(page.getByLabel('Season weeks').getByRole('listitem')).toHaveCount(27);
 
     expect(consoleErrors).toEqual([]);

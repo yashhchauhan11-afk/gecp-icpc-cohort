@@ -4,6 +4,9 @@ import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/instrument-sans';
 import './index.css';
 import { App } from './App';
+import { syncSeasonalAttribute } from './lib/seasonal';
+
+syncSeasonalAttribute();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
