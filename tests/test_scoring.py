@@ -23,9 +23,11 @@ from scripts.scoring import (
 from scripts.sync import (
     CodeforcesClient,
     FixtureClient,
+    SyncAbortError,
     clean_handle,
     main as sync_main,
     parse_members_csv,
+    parse_squads_csv,
     sync_data,
 )
 
@@ -464,8 +466,16 @@ def test_empty_csv_url_without_sample_writes_empty_data_and_makes_no_cf_calls(
             cf_calls.append("user.info")
             raise AssertionError("Codeforces must not be called when membersCsvUrl is empty and no flag is passed")
 
+    monkeypatch.delenv("MEMBERS_CSV_URL", raising=False)
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
     monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(sync_mod, "CodeforcesClient", SpyClient)
+
+    # Empty bootstrap data.json -> writes empty members & squads, makes no CF calls, exits 0.
+    (tmp_path / "public" / "data.json").write_text(
+        json.dumps({"members": [], "squads": []}),
+        encoding="utf-8",
+    )
 
     exit_code = sync_main([])
     assert exit_code == 0
@@ -475,6 +485,130 @@ def test_empty_csv_url_without_sample_writes_empty_data_and_makes_no_cf_calls(
     assert written["members"] == []
     assert written["squads"] == []
     assert written["meta"] == {"syncOk": True, "failedHandles": []}
+
+
+def test_empty_members_url_with_existing_members_aborts_and_preserves_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    original = json.dumps({"members": [{"handle": "aarav_cp", "verified": True}], "squads": [{"id": "s1"}]})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
+
+    monkeypatch.delenv("MEMBERS_CSV_URL", raising=False)
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    with caplog.at_level("WARNING", logger="gecp.sync"):
+        exit_code = sync_main([])
+
+    assert exit_code == 1
+    assert "MEMBERS_CSV_URL is empty" in caplog.text
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+
+
+def test_members_csv_http_error_keeps_old_data_and_never_logs_url(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import requests as req_lib
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    original = json.dumps({"members": [{"handle": "aarav_cp", "verified": True}], "squads": []})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
+
+    secret_url = "https://docs.google.com/spreadsheets/d/SECRET_TOKEN_XYZ/pub?output=csv"
+    monkeypatch.setenv("MEMBERS_CSV_URL", secret_url)
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    def failing_get(url: str, timeout: float = 20.0):
+        resp = req_lib.Response()
+        resp.status_code = 500
+        resp.url = url
+        raise req_lib.HTTPError(f"500 Server Error for url: {url}", response=resp)
+
+    monkeypatch.setattr(sync_mod.requests, "get", failing_get)
+
+    with caplog.at_level("INFO", logger="gecp.sync"):
+        exit_code = sync_main([])
+
+    assert exit_code == 1
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+    assert "SECRET_TOKEN_XYZ" not in caplog.text
+
+
+def test_downloaded_csv_with_no_consented_rows_writes_empty_members(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    (tmp_path / "public" / "data.json").write_text(
+        json.dumps({"members": [{"handle": "old", "verified": True}], "squads": []}),
+        encoding="utf-8",
+    )
+
+    def ok_no_consent_get(url: str, timeout: float = 20.0):
+        class Resp:
+            content = b"name,year,handle,consent\nRohan,2nd Year,rohan_cf,no\n"
+            text = content.decode("utf-8")
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    payload = sync_data(
+        root_dir=tmp_path,
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=ok_no_consent_get,
+    )
+    assert payload["members"] == []
+    assert payload["squads"] == []
+
+
+def test_squads_csv_parsing_approved_filter_verified_handles_and_message_sanitization(
+    tmp_path: Path,
+) -> None:
+    long_msg = "Looking\nfor\tC++\x00 teammate " + ("x" * 240)
+    squads_csv = (
+        "\ufeff handle1 , handle2 , handle3 , seeking , practiceDays , message , approved \n"
+        f' @Aarav_CP , rohan_unverified , priya_cf , Graphs , Sat ,"{long_msg}", True \n'
+        " rohan_unverified , , , Anything , Daily , Only unverified , TRUE \n"
+        " priya_cf , , , DP , Sun , Not approved yet , false \n"
+        " aarav_cp , , , Math , Fri , Pending , \n"
+    )
+    parsed = parse_squads_csv(squads_csv)
+    assert len(parsed) == 2
+    assert parsed[0]["handles"] == ["aarav_cp", "rohan_unverified", "priya_cf"]
+    assert len(parsed[0]["message"]) == 200
+    assert "\n" not in parsed[0]["message"]
+    assert "\t" not in parsed[0]["message"]
+    assert "\x00" not in parsed[0]["message"]
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+    for name in ("members.sample.csv", "squads.sample.csv"):
+        (tmp_path / "tests" / "fixtures" / name).write_text(
+            (ROOT / "tests" / "fixtures" / name).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=FixtureClient(ROOT / "tests" / "fixtures"),
+        as_of=date(2026, 12, 18),
+        use_sample=True,
+        env={},
+    )
+    # Only squad-1 (aarav_cp, priya_cf) survives: dev_patel is not in fixture user.info, rohan_unverified is unverified, squad-4 is FALSE.
+    assert [s["id"] for s in payload["squads"]] == ["squad-1"]
+    assert payload["squads"][0]["handles"] == ["aarav_cp", "priya_cf"]
 
 
 def test_csv_trimming_lowercase_headers_empty_and_header_only(caplog: pytest.LogCaptureFixture) -> None:
@@ -581,15 +715,12 @@ def test_unrated_member_with_zero_submissions_is_verified_and_included(
 
         return Resp()
 
-    season = json.loads((tmp_path / "config" / "season.json").read_text(encoding="utf-8"))
-    season["sheets"]["membersCsvUrl"] = "https://example.invalid/members.csv"
-    (tmp_path / "config" / "season.json").write_text(json.dumps(season), encoding="utf-8")
-
     with caplog.at_level("INFO", logger="gecp.sync"):
         payload = sync_data(
             root_dir=tmp_path,
             client=UnratedClient(),
             as_of=date(2026, 12, 19),
+            env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
             http_get=fake_csv_get,
         )
 

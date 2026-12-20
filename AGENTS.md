@@ -11,7 +11,7 @@ Owner: Yash Chauhan.
 ## Hard constraints (never break)
 1. Rs 0 recurring cost. No paid service, no card, no server that must stay awake.
 2. No backend, no login, no database. Data is JSON in the repo, refreshed by GitHub Actions.
-3. No secrets anywhere. Codeforces public API needs no key. Google Sheet CSVs are public links, and those sheets must never hold phone numbers or emails.
+3. No API keys. The only secrets allowed are the GitHub Actions secrets `MEMBERS_CSV_URL` and `SQUADS_CSV_URL` (links to published Sheets). They are read only in `sync.yml`, never logged, never committed. Sheets must never hold phone numbers or emails.
 4. Public GitHub repo. Static build output in `dist/`. Hosting is Cloudflare (static assets).
 5. Never add a dependency without telling me why in the PR description.
 6. Never push to `main`. One branch per prompt: `p<N>-<slug>`. Open a PR. I merge.
