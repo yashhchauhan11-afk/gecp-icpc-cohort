@@ -59,7 +59,7 @@ export const SEASON_CONFIG = seasonConfig as {
   timezone: string;
   weeklyContest?: WeeklyContestConfig;
   sheets?: { membersCsvUrl?: string; squadsCsvUrl?: string };
-  forms?: { joinUrl?: string; conductReportUrl?: string };
+  forms?: { joinUrl?: string; conductReportUrl?: string; report?: string };
 };
 
 export const SCORING_CONFIG = scoringConfig;
