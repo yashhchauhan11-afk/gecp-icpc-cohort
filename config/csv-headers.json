@@ -4,6 +4,7 @@
     "year": ["year"],
     "handle": ["handle", "codeforces id", "codeforces handle"],
     "consent": ["consent"],
-    "consentPrefixes": ["show my name"]
+    "consentPrefixes": ["show my name"],
+    "timestamp": ["timestamp", "submitted at"]
   }
 }

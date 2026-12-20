@@ -962,3 +962,180 @@ def test_fixtures_sync_member_keys_match_data_sample_schema(
         assert set(sample_member.keys()) == expected_keys
     for generated_member in generated["members"]:
         assert set(generated_member.keys()) == expected_keys
+
+
+def _write_season_early_board(tmp_path: Path, count: int, until: str) -> None:
+    season_path = tmp_path / "config" / "season.json"
+    cfg = json.loads(season_path.read_text(encoding="utf-8"))
+    cfg["earlyBoard"] = {
+        "exampleUntilMembers": 5,
+        "foundingBadgeCount": count,
+        "foundingBadgeUntil": until,
+    }
+    season_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def _make_csv_get(csv_text: str):
+    def getter(url: str, timeout: float = 20.0):
+        class Resp:
+            headers = {"Content-Type": "text/csv; charset=utf-8"}
+            content = csv_text.encode("utf-8")
+            text = csv_text
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    return getter
+
+
+class _StubCodeforcesClient:
+    def __init__(self, users_info: dict, statuses: dict, ratings: dict) -> None:
+        self._users = users_info
+        self._statuses = statuses
+        self._ratings = ratings
+
+    def fetch_users_info(self, handles: list[str]):
+        found = {h: self._users[h] for h in handles if h in self._users}
+        return found, set(), set()
+
+    def fetch_user_status(self, handle: str, cutoff_ts: int):
+        return self._statuses.get(handle, [])
+
+    def fetch_user_rating(self, handle: str):
+        return self._ratings.get(handle, [])
+
+
+def test_founding_badge_sticky_existing_holder_keeps_badge(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    _write_season_early_board(tmp_path, count=1, until="2026-12-10")
+    (tmp_path / "public").mkdir()
+    # Existing holder verified after cutoff still keeps Founding member stickily, consuming the 1-slot cap.
+    prev = {
+        "members": [
+            {
+                "handle": "alpha_cp",
+                "name": "Alpha",
+                "year": "2nd Year",
+                "verified": True,
+                "verifiedOn": "2026-12-15",
+                "rating": 1000,
+                "maxRating": 1000,
+                "weeks": [],
+                "streakWeeks": 0,
+                "badges": ["Verified", "Founding member"],
+                "score": {"consistency": 0, "contests": 0, "growth": 0, "mock": 0, "total": 0},
+            }
+        ],
+        "squads": [],
+    }
+    (tmp_path / "public" / "data.json").write_text(json.dumps(prev), encoding="utf-8")
+
+    csv_text = (
+        "name,year,handle,consent\n"
+        "Alpha,2nd Year,alpha_cp,yes\n"
+        "Beta,1st Year,beta_cp,yes\n"
+    )
+    client = _StubCodeforcesClient(
+        users_info={
+            "alpha_cp": {"handle": "alpha_cp", "organization": "GECP-ICPC", "rating": 1000},
+            "beta_cp": {"handle": "beta_cp", "organization": "GECP-ICPC", "rating": 900},
+        },
+        statuses={"alpha_cp": [], "beta_cp": []},
+        ratings={"alpha_cp": [], "beta_cp": []},
+    )
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 5),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+    by_handle = {m["handle"]: m for m in payload["members"]}
+    assert "Founding member" in by_handle["alpha_cp"]["badges"]
+    assert "Founding member" not in by_handle["beta_cp"]["badges"]
+
+
+def test_founding_badge_cutoff_date(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    _write_season_early_board(tmp_path, count=15, until="2026-12-20")
+    (tmp_path / "public").mkdir()
+
+    csv_text = "name,year,handle,consent\nLate User,1st Year,late_cp,yes\n"
+    client = _StubCodeforcesClient(
+        users_info={"late_cp": {"handle": "late_cp", "organization": "GECP-ICPC", "rating": 900}},
+        statuses={"late_cp": []},
+        ratings={"late_cp": []},
+    )
+
+    on_cutoff = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 20),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+    assert "Founding member" in on_cutoff["members"][0]["badges"]
+
+    after_cutoff = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 21),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+    assert "Founding member" not in after_cutoff["members"][0]["badges"]
+
+
+def test_founding_badge_count_cap_and_ordering_within_one_run(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    _write_season_early_board(tmp_path, count=2, until="2027-01-31")
+    (tmp_path / "public").mkdir()
+
+    # All three qualify on the same verifiedOn day; Timestamp picks carol (09:00) then bob (10:00) over alice (11:00).
+    csv_text = (
+        "Timestamp,name,year,handle,consent\n"
+        "2026-12-20 11:00:00,Alice,1st Year,alice_cp,yes\n"
+        "2026-12-20 09:00:00,Carol,1st Year,carol_cp,yes\n"
+        "2026-12-20 10:00:00,Bob,1st Year,bob_cp,yes\n"
+    )
+    client = _StubCodeforcesClient(
+        users_info={
+            "alice_cp": {"handle": "alice_cp", "organization": "GECP-ICPC", "rating": 900},
+            "carol_cp": {"handle": "carol_cp", "organization": "GECP-ICPC", "rating": 900},
+            "bob_cp": {"handle": "bob_cp", "organization": "GECP-ICPC", "rating": 900},
+        },
+        statuses={"alice_cp": [], "carol_cp": [], "bob_cp": []},
+        ratings={"alice_cp": [], "carol_cp": [], "bob_cp": []},
+    )
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 20),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+    by_handle = {m["handle"]: m for m in payload["members"]}
+    assert "Founding member" in by_handle["carol_cp"]["badges"]
+    assert "Founding member" in by_handle["bob_cp"]["badges"]
+    assert "Founding member" not in by_handle["alice_cp"]["badges"]
+
+    # Without a Timestamp column, ties break alphabetically by handle (alice_cp, bob_cp).
+    no_ts_csv = (
+        "name,year,handle,consent\n"
+        "Carol,1st Year,carol_cp,yes\n"
+        "Bob,1st Year,bob_cp,yes\n"
+        "Alice,1st Year,alice_cp,yes\n"
+    )
+    payload_alpha = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 20),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(no_ts_csv),
+    )
+    by_handle_alpha = {m["handle"]: m for m in payload_alpha["members"]}
+    assert "Founding member" in by_handle_alpha["alice_cp"]["badges"]
+    assert "Founding member" in by_handle_alpha["bob_cp"]["badges"]
+    assert "Founding member" not in by_handle_alpha["carol_cp"]["badges"]

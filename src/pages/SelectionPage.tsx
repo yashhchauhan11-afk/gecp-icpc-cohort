@@ -1,6 +1,7 @@
 import { MarkdownContent } from '../components/MarkdownContent';
 import { PageIntro } from '../components/PageIntro';
 import { SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
+import { formatShortDateWithYear } from '../lib/ist';
 import {
   getSelectionDocument,
   parseQuestionsBlock,
@@ -26,6 +27,8 @@ export function SelectionPage() {
   const example = computeSelectionExample(SCORING_CONFIG);
   const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
   const hasReportUrl = isSafeHttpUrl(reportUrl);
+  const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
+  const foundingUntil = SEASON_CONFIG.earlyBoard?.foundingBadgeUntil ?? '2027-01-31';
 
   const weights = SCORING_CONFIG.weights;
   const contestsWeight = weights.contests + weights.upsolves;
@@ -222,6 +225,11 @@ export function SelectionPage() {
 
               {section.id === 'fair-play-and-rules' && (
                 <div className="space-y-3">
+                  <p className="max-w-[75ch] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--muted)]">
+                    The first {foundingCount} members verified by{' '}
+                    {formatShortDateWithYear(foundingUntil)} get a Founding member badge. It is a
+                    thank-you for joining early. It does not change your score or team selection.
+                  </p>
                   <dl className="divide-y divide-[var(--line)] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-4">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
                       <dt className="text-sm font-medium text-[var(--muted)]">

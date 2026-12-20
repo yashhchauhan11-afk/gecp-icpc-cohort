@@ -54,7 +54,9 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     await mockDataJson(page, { ...SAMPLE_DATA, members: [] });
     await page.reload();
     await expect(
-      page.getByText('No points have been logged for this week yet.', { exact: false }),
+      page.getByText(
+        'No one is on the board yet. Be the first name here. The first 15 members get a Founding member badge.',
+      ),
     ).toBeVisible();
 
     expect(consoleErrors).toEqual([]);

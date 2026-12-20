@@ -5,6 +5,7 @@ import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import { SEASON_CONFIG } from '../lib/data';
 import { parseHandleInput, type HandleParseResult } from '../lib/handle';
+import { formatShortDateWithYear } from '../lib/ist';
 import { isSafeHttpUrl } from '../lib/url';
 import { useCohortData } from '../lib/useCohortData';
 
@@ -18,6 +19,8 @@ export function JoinPage() {
 
   const joinUrl = SEASON_CONFIG.forms?.joinUrl?.trim() ?? '';
   const hasJoinUrl = isSafeHttpUrl(joinUrl);
+  const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
+  const foundingUntil = SEASON_CONFIG.earlyBoard?.foundingBadgeUntil ?? '2027-01-31';
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -100,6 +103,10 @@ export function JoinPage() {
           <li>Confirm your email when Codeforces asks.</li>
           <li>Remember your username: you will type it in the form.</li>
         </ul>
+
+        <p className="max-w-[75ch] text-xs text-[var(--muted)]">
+          The first {foundingCount} members verified by {formatShortDateWithYear(foundingUntil)} receive the Founding member badge. It is a thank-you for joining early. It does not change your score or team selection.
+        </p>
       </section>
 
       <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-5">

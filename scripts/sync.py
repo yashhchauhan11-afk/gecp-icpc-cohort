@@ -303,6 +303,7 @@ DEFAULT_MEMBER_HEADER_ALIASES: dict[str, list[str]] = {
     "handle": ["handle", "codeforces id", "codeforces handle"],
     "consent": ["consent"],
     "consentPrefixes": ["show my name"],
+    "timestamp": ["timestamp", "submitted at"],
 }
 
 
@@ -335,7 +336,7 @@ def _resolve_member_columns(
     normalized_headers = [(h or "").lstrip("\ufeff").strip().lower() for h in (fieldnames or [])]
     col_map: dict[str, str] = {}
 
-    for field in ("name", "year", "handle", "consent"):
+    for field in ("name", "year", "handle", "consent", "timestamp"):
         candidates = aliases.get(field, [])
         for header in normalized_headers:
             if header in candidates:
@@ -352,11 +353,41 @@ def _resolve_member_columns(
     return col_map, normalized_headers
 
 
+def _timestamp_sort_key(raw: str) -> tuple[int, float, str]:
+    value = raw.strip()
+    if not value:
+        return (2, 0.0, "")
+    iso_candidate = value.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(iso_candidate)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=IST)
+        return (0, dt.timestamp(), value)
+    except ValueError:
+        pass
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%m/%d/%Y %H:%M:%S",
+        "%m/%d/%Y %H:%M",
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%Y-%m-%d",
+    ):
+        try:
+            dt = datetime.strptime(value, fmt).replace(tzinfo=IST)
+            return (0, dt.timestamp(), value)
+        except ValueError:
+            continue
+    return (1, 0.0, value)
+
+
 def parse_members_csv(
     csv_text: str,
     *,
     header_aliases: dict[str, list[str]] | None = None,
     strict: bool = False,
+    timestamps_out: dict[str, str] | None = None,
 ) -> list[dict[str, str]]:
     """Parse member CSV rows: resolve header aliases, keep latest duplicate, then filter consent == yes."""
     aliases = header_aliases or DEFAULT_MEMBER_HEADER_ALIASES
@@ -395,6 +426,8 @@ def parse_members_csv(
     consent_col = col_map["consent"]
     name_col = col_map.get("name")
     year_col = col_map.get("year")
+    timestamp_col = col_map.get("timestamp")
+    raw_timestamps: dict[str, str] = {}
 
     for row_num, raw_row in enumerate(reader, start=1):
         row = {
@@ -426,6 +459,7 @@ def parse_members_csv(
             },
             consent,
         )
+        raw_timestamps[handle] = row.get(timestamp_col, "").strip() if timestamp_col else ""
 
     if strict and total_rows > 0 and usable_handle_rows == 0:
         logger.error(
@@ -445,6 +479,8 @@ def parse_members_csv(
             )
             continue
         kept.append(entry)
+        if timestamps_out is not None and raw_timestamps.get(handle):
+            timestamps_out[handle] = raw_timestamps[handle]
 
     logger.info(
         "CSV rows read: %d; unique handles: %d; kept after consent filter: %d",
@@ -552,6 +588,7 @@ def load_members_csv(
     header_aliases: dict[str, list[str]] | None = None,
     strict: bool = True,
     http_get: Callable[..., requests.Response] | None = None,
+    timestamps_out: dict[str, str] | None = None,
 ) -> list[dict[str, str]]:
     """Load consented members from csv_url, or from sample_csv_path when use_sample is True."""
     url = csv_url.strip()
@@ -562,10 +599,16 @@ def load_members_csv(
             sample_csv_path.read_text(encoding="utf-8-sig"),
             header_aliases=header_aliases,
             strict=strict,
+            timestamps_out=timestamps_out,
         )
 
     text = _fetch_csv_text(url, "members", http_get=http_get)
-    return parse_members_csv(text, header_aliases=header_aliases, strict=strict)
+    return parse_members_csv(
+        text,
+        header_aliases=header_aliases,
+        strict=strict,
+        timestamps_out=timestamps_out,
+    )
 
 
 def load_squads_csv(
@@ -666,6 +709,7 @@ def sync_data(
         }
 
     sample_members_csv = root_dir / "tests" / "fixtures" / "members.sample.csv"
+    member_timestamps: dict[str, str] = {}
     roster = load_members_csv(
         members_csv_url,
         sample_members_csv,
@@ -673,6 +717,7 @@ def sync_data(
         header_aliases=header_aliases,
         strict=True,
         http_get=http_get,
+        timestamps_out=member_timestamps,
     )
 
     if not roster and prev_members and not allow_empty:
@@ -760,6 +805,10 @@ def sync_data(
             as_of=today_ist,
         )
 
+        badges = list(metrics["badges"])
+        if prev_member and "Founding member" in (prev_member.get("badges") or []) and "Founding member" not in badges:
+            badges.append("Founding member")
+
         members_out.append(
             {
                 "handle": handle,
@@ -771,10 +820,33 @@ def sync_data(
                 "maxRating": max_rating,
                 "weeks": metrics["weeks"],
                 "streakWeeks": metrics["streakWeeks"],
-                "badges": metrics["badges"],
+                "badges": badges,
                 "score": metrics["score"],
             }
         )
+
+    early_board = season_cfg.get("earlyBoard") or {}
+    founding_cap = int(early_board.get("foundingBadgeCount", 15))
+    founding_until = str(early_board.get("foundingBadgeUntil", "2027-01-31")).strip()
+    held_founding = sum(1 for m in members_out if "Founding member" in (m.get("badges") or []))
+    remaining_founding = max(0, founding_cap - held_founding)
+    if remaining_founding > 0 and founding_until:
+        eligible_new = [
+            m
+            for m in members_out
+            if "Founding member" not in (m.get("badges") or [])
+            and str(m.get("verifiedOn") or "")
+            and str(m.get("verifiedOn")) <= founding_until
+        ]
+        eligible_new.sort(
+            key=lambda m: (
+                str(m.get("verifiedOn") or ""),
+                _timestamp_sort_key(member_timestamps.get(str(m.get("handle") or "").lower(), "")),
+                str(m.get("handle") or "").lower(),
+            )
+        )
+        for member in eligible_new[:remaining_founding]:
+            member["badges"].append("Founding member")
 
     if not members_out and prev_members and not allow_empty:
         logger.warning(
