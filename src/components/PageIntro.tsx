@@ -1,12 +1,18 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 interface PageIntroProps {
   title: string;
   description: string;
+  documentTitle?: string;
   children?: ReactNode;
 }
 
-export function PageIntro({ title, description, children }: PageIntroProps) {
+export function PageIntro({ title, description, documentTitle, children }: PageIntroProps) {
+  useEffect(() => {
+    const pageName = (documentTitle ?? title).trim();
+    document.title = pageName ? `${pageName} · GECP ICPC Club` : 'GECP ICPC Club';
+  }, [documentTitle, title]);
+
   return (
     <section className="space-y-6">
       <header className="max-w-[75ch] space-y-2">

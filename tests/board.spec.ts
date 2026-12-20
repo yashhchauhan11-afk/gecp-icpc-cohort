@@ -165,7 +165,7 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     await page.goto('/u/zeel_zero');
     await expect(page.getByRole('heading', { level: 1, name: 'Zeel Desai' })).toBeVisible();
     await expect(page.getByLabel('Rating and streak summary')).toContainText('Unrated');
-    await expect(page.getByLabel('Rating and streak summary')).toContainText('Peak Unrated');
+    await expect(page.getByLabel('Rating and streak summary')).not.toContainText('Peak');
     await expect(page.locator('main')).not.toContainText('null');
 
     expect(consoleErrors).toEqual([]);

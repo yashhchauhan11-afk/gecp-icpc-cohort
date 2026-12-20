@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import { SEASON_CONFIG } from '../lib/data';
 import { isSafeHttpUrl } from '../lib/url';
@@ -16,7 +17,7 @@ function cleanHandleInput(raw: string): string {
 }
 
 export function JoinPage() {
-  const { data, loading, error } = useCohortData();
+  const { data, loading, error, retry } = useCohortData();
   const [handleInput, setHandleInput] = useState('');
   const [checkedHandle, setCheckedHandle] = useState<string | null>(null);
 
@@ -138,9 +139,7 @@ export function JoinPage() {
             )}
 
             {checkedHandle !== '' && !loading && error && (
-              <p role="alert" className="text-[var(--muted)]">
-                {error} Refresh the page to try again.
-              </p>
+              <DataErrorNotice message={error} onRetry={retry} />
             )}
 
             {checkedHandle !== '' && !loading && !error && matchedMember && (

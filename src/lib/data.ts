@@ -57,6 +57,8 @@ export const SEASON_CONFIG = seasonConfig as {
   start: string;
   end: string;
   timezone: string;
+  siteUrl?: string;
+  repoPublic?: boolean;
   weeklyContest?: WeeklyContestConfig;
   sheets?: { membersCsvUrl?: string; squadsCsvUrl?: string };
   forms?: { joinUrl?: string; conductReportUrl?: string; report?: string };
@@ -76,7 +78,7 @@ export const BALLOON_BANDS = [
 export async function fetchCohortData(): Promise<DataPayload> {
   const response = await fetch('/data.json', { cache: 'no-cache' });
   if (!response.ok) {
-    throw new Error(`Could not load cohort data (HTTP ${response.status}).`);
+    throw new Error('Could not load the scoreboard. Try again in a minute.');
   }
   const payload = (await response.json()) as DataPayload;
   return payload;
