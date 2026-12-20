@@ -6,7 +6,7 @@
     "day": "Saturday",
     "time": "20:00",
     "timezone": "IST",
-    "link": ""
+    "link": "https://codeforces.com/gyms"
   },
   "sheets": {
     "_note": "CSV URLs are read from GitHub Actions secrets MEMBERS_CSV_URL and SQUADS_CSV_URL",
