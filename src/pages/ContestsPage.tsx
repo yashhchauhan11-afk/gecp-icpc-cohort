@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import contestsData from '../../content/contests.json';
 import { PageIntro } from '../components/PageIntro';
 import { SEASON_CONFIG } from '../lib/data';
-import { formatShortDate, getNextWeeklyContest } from '../lib/ist';
-import { isSafeHttpUrl } from '../lib/url';
+import { formatShortDate, getNextWeeklyContest, isWeekStartStale } from '../lib/ist';
+import { isCodeforcesContestUrl, isSafeHttpUrl } from '../lib/url';
+
+interface ThisWeekContest {
+  name?: string;
+  url?: string;
+  note?: string;
+  weekStart?: string;
+}
 
 interface UpsolveProblem {
   code: string;
@@ -21,10 +27,31 @@ interface PastContest {
   upsolves: UpsolveProblem[];
 }
 
-const CONTESTS_CONTENT = contestsData as {
-  groupNote?: string;
-  pastContests: PastContest[];
+interface ContestsPayload {
+  thisWeek?: ThisWeekContest;
+  pastContests?: PastContest[];
+}
+
+const EMPTY_CONTESTS: ContestsPayload = {
+  thisWeek: {
+    name: '',
+    url: '',
+    note: '',
+    weekStart: '',
+  },
+  pastContests: [],
 };
+
+function sanitizePlainText(raw: string | undefined | null, maxLength: number): string {
+  const cleaned = (raw ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\x00-\x1f\x7f]/g, '')
+    .trim();
+  if (cleaned.length > maxLength) {
+    return cleaned.slice(0, maxLength).trimEnd();
+  }
+  return cleaned;
+}
 
 function padTwo(value: number): string {
   return String(value).padStart(2, '0');
@@ -32,6 +59,7 @@ function padTwo(value: number): string {
 
 export function ContestsPage() {
   const [now, setNow] = useState<Date>(() => new Date());
+  const [contests, setContests] = useState<ContestsPayload>(EMPTY_CONTESTS);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -40,17 +68,92 @@ export function ContestsPage() {
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/contests.json', { cache: 'no-cache' })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json() as Promise<ContestsPayload>;
+      })
+      .then((payload) => {
+        if (active && payload && typeof payload === 'object') {
+          setContests({
+            thisWeek: payload.thisWeek ?? EMPTY_CONTESTS.thisWeek,
+            pastContests: Array.isArray(payload.pastContests) ? payload.pastContests : [],
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setContests(EMPTY_CONTESTS);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const weekly = SEASON_CONFIG.weeklyContest;
   const countdown = getNextWeeklyContest(weekly, now);
-  const rawLink = (weekly?.link ?? '').trim();
-  const hasLink = isSafeHttpUrl(rawLink);
-  const isTemporaryGyms = rawLink === 'https://codeforces.com/gyms';
+
+  const thisWeekName = sanitizePlainText(contests.thisWeek?.name, 80);
+  const thisWeekUrl = (contests.thisWeek?.url ?? '').trim();
+  const thisWeekNote = sanitizePlainText(contests.thisWeek?.note, 200);
+  const thisWeekStart = (contests.thisWeek?.weekStart ?? '').trim();
+
+  const hasValidThisWeek =
+    thisWeekName.length > 0 &&
+    isCodeforcesContestUrl(thisWeekUrl) &&
+    !isWeekStartStale(thisWeekStart, now);
+
+  const pastContests = contests.pastContests ?? [];
 
   return (
     <PageIntro
       title="Weekly contests"
-      description="Schedule for the weekly cohort round, Codeforces group link, and past upsolve sets."
+      description="Schedule for the weekly cohort round, this week's virtual contest, and past upsolve sets."
     >
+      <section
+        aria-label="This week"
+        className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-heading text-lg font-semibold text-[var(--text)]">This week</h2>
+          {hasValidThisWeek && thisWeekStart && (
+            <span className="tabular-nums text-xs text-[var(--muted)]">
+              Week of {formatShortDate(thisWeekStart)} (IST)
+            </span>
+          )}
+        </div>
+
+        {hasValidThisWeek ? (
+          <div className="space-y-3">
+            <p className="font-heading text-base font-semibold text-[var(--text)]">
+              {thisWeekName}
+            </p>
+            {thisWeekNote && (
+              <p className="max-w-[75ch] text-sm text-[var(--muted)]">{thisWeekNote}</p>
+            )}
+            <div>
+              <a
+                href={thisWeekUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+              >
+                Open the contest
+              </a>
+            </div>
+          </div>
+        ) : (
+          <p className="max-w-[75ch] text-sm text-[var(--muted)]">
+            This week's round will be posted here before the weekly contest.
+          </p>
+        )}
+      </section>
+
       <section
         aria-label="Weekly contest schedule"
         className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4"
@@ -82,27 +185,25 @@ export function ContestsPage() {
           )}
         </div>
 
+        <p className="max-w-[75ch] text-sm text-[var(--muted)]">
+          Each week we play a past round as a virtual participation: open the contest, choose Virtual participation, and solve for the full duration.
+        </p>
+
         <div className="flex flex-wrap items-center gap-3">
-          {hasLink && (
+          {countdown?.link && isSafeHttpUrl(countdown.link) && (
             <a
-              href={rawLink}
+              href={countdown.link}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-primary"
+              className="btn-secondary"
             >
-              {isTemporaryGyms ? 'Open Codeforces gyms' : 'Open Codeforces group'}
+              Open Codeforces group
             </a>
           )}
           <Link to="/roadmap" className="btn-secondary">
             Practice roadmap
           </Link>
         </div>
-
-        {(isTemporaryGyms || !hasLink) && CONTESTS_CONTENT.groupNote && (
-          <p className="max-w-[75ch] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
-            {CONTESTS_CONTENT.groupNote}
-          </p>
-        )}
       </section>
 
       <section
@@ -113,7 +214,7 @@ export function ContestsPage() {
           Past contests and upsolve lists
         </h2>
 
-        {CONTESTS_CONTENT.pastContests.length === 0 ? (
+        {pastContests.length === 0 ? (
           <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-2">
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
               No past cohort contests have been logged yet. Upsolve problem lists will appear here after each Saturday round.
@@ -126,11 +227,11 @@ export function ContestsPage() {
           </div>
         ) : (
           <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-            {CONTESTS_CONTENT.pastContests.map((contest) => (
+            {pastContests.map((contest) => (
               <article key={contest.id} className="space-y-3 py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="font-heading text-base font-semibold text-[var(--text)]">
-                    {contest.title}
+                    {sanitizePlainText(contest.title, 120)}
                   </h3>
                   <span className="tabular-nums text-xs text-[var(--muted)]">
                     {formatShortDate(contest.date)}

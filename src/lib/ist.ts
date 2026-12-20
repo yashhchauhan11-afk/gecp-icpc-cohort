@@ -153,3 +153,33 @@ export function formatShortDate(iso: string): string {
     timeZone: 'UTC',
   });
 }
+
+/** Return true when weekStart (YYYY-MM-DD) is set and more than 7 days before today in IST. */
+export function isWeekStartStale(
+  weekStart: string | undefined | null,
+  now: Date = new Date(),
+): boolean {
+  const trimmed = (weekStart ?? '').trim();
+  if (!trimmed) {
+    return false;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    return true;
+  }
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() !== m - 1 ||
+    parsed.getUTCDate() !== d
+  ) {
+    return true;
+  }
+  const ist = getIstParts(now);
+  const todayIstMs = Date.UTC(ist.year, ist.month, ist.day);
+  const ageDays = (todayIstMs - parsed.getTime()) / DAY_MS;
+  return ageDays > 7;
+}
