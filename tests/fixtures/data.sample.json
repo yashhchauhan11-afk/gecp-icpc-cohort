@@ -202,7 +202,22 @@
       }
     }
   ],
-  "squads": [],
+  "squads": [
+    {
+      "id": "squad-1",
+      "handles": ["aarav_cp", "priya_cf", "unverified_ghost"],
+      "seeking": "Dynamic programming & graphs",
+      "message": "Looking\tfor a third teammate comfortable with C++ for weekly contests.",
+      "practiceDays": "Wed & Sat evenings"
+    },
+    {
+      "id": "squad-2",
+      "handles": ["dev_patel"],
+      "seeking": "Graphs and greedy",
+      "message": "First-year looking to form a regular three-person squad.",
+      "practiceDays": "Weekends"
+    }
+  ],
   "meta": {
     "syncOk": true,
     "failedHandles": []

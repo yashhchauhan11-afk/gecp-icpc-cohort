@@ -9,7 +9,8 @@
     "link": ""
   },
   "sheets": {
-    "membersCsvUrl": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSCv4ctYWQiW0xRM4xxAnjhrr6zdWs91jNl96MomP-kmYkApYKPGMOhJ79AeEHHdLi007_J_V-L78-q/pub?gid=500077445&single=true&output=csv",
+    "_note": "CSV URLs are read from GitHub Actions secrets MEMBERS_CSV_URL and SQUADS_CSV_URL",
+    "membersCsvUrl": "",
     "squadsCsvUrl": ""
   },
   "forms": {

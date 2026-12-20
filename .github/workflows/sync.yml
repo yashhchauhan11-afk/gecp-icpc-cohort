@@ -30,6 +30,9 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run sync script
+        env:
+          MEMBERS_CSV_URL: ${{ secrets.MEMBERS_CSV_URL }}
+          SQUADS_CSV_URL: ${{ secrets.SQUADS_CSV_URL }}
         run: python scripts/sync.py
 
       - name: Commit public/data.json if content changed

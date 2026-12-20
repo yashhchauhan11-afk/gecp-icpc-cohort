@@ -8,11 +8,12 @@ from datetime import date, datetime, timezone
 import io
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import sys
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 from urllib.parse import urlencode
 
 import requests
@@ -36,6 +37,10 @@ MIN_REQUEST_INTERVAL_SEC = 2.1
 MAX_RETRIES = 3
 RETRY_BACKOFF_BASE_SEC = 2.5
 STATUS_PAGE_SIZE = 100
+
+
+class SyncAbortError(Exception):
+    """Raised when sync must exit non-zero while preserving existing public/data.json."""
 
 
 class CodeforcesError(Exception):
@@ -354,6 +359,87 @@ def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
     return kept
 
 
+def sanitize_plain_text(raw: str, max_len: int = 200) -> str:
+    """Strip control characters and cap plain text length."""
+    no_breaks = re.sub(r"[\r\n\t]+", " ", raw)
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", no_breaks).strip()
+    if len(cleaned) > max_len:
+        return cleaned[:max_len].rstrip()
+    return cleaned
+
+
+def parse_squads_csv(csv_text: str) -> list[dict[str, Any]]:
+    """Parse squads CSV rows, keeping only approved == TRUE (case-insensitive)."""
+    cleaned_text = csv_text.lstrip("\ufeff")
+    if not cleaned_text.strip():
+        logger.info("Squads CSV rows read: 0; approved: 0")
+        return []
+
+    reader = csv.DictReader(io.StringIO(cleaned_text))
+    squads: list[dict[str, Any]] = []
+    total_rows = 0
+
+    for row_num, raw_row in enumerate(reader, start=1):
+        row = {
+            (k or "").lstrip("\ufeff").strip().lower(): (v or "").strip()
+            for k, v in raw_row.items()
+            if k is not None
+        }
+        if not any(row.values()):
+            continue
+        total_rows += 1
+
+        approved = row.get("approved", "").strip().lower()
+        if approved != "true":
+            logger.info("Skipping squads CSV row %d: approved=%r is not 'true'", row_num, approved)
+            continue
+
+        handles: list[str] = []
+        for col in ("handle1", "handle2", "handle3"):
+            cleaned = clean_handle(row.get(col, ""))
+            if cleaned and cleaned not in handles:
+                handles.append(cleaned)
+
+        squads.append(
+            {
+                "id": f"squad-{row_num}",
+                "handles": handles,
+                "seeking": sanitize_plain_text(row.get("seeking", ""), 120),
+                "message": sanitize_plain_text(row.get("message", ""), 200),
+                "practiceDays": sanitize_plain_text(row.get("practicedays", ""), 120),
+            }
+        )
+
+    logger.info("Squads CSV rows read: %d; approved: %d", total_rows, len(squads))
+    return squads
+
+
+def _fetch_csv_text(
+    url: str,
+    label: str,
+    *,
+    http_get: Callable[..., requests.Response] = requests.get,
+) -> str:
+    """Fetch a published CSV URL safely without ever including the URL in logs or errors."""
+    try:
+        resp = http_get(url, timeout=20.0)
+        resp.raise_for_status()
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        raise SyncAbortError(
+            f"Failed to fetch {label} CSV (HTTP {status}); keeping existing data.json."
+        ) from None
+    except requests.RequestException as exc:
+        raise SyncAbortError(
+            f"Network error fetching {label} CSV ({type(exc).__name__}); keeping existing data.json."
+        ) from None
+
+    content = getattr(resp, "content", None)
+    if isinstance(content, (bytes, bytearray)) and content:
+        return bytes(content).decode("utf-8-sig", errors="replace")
+    return str(resp.text)
+
+
 def load_members_csv(
     csv_url: str,
     sample_csv_path: Path,
@@ -368,14 +454,26 @@ def load_members_csv(
             return []
         return parse_members_csv(sample_csv_path.read_text(encoding="utf-8-sig"))
 
-    resp = http_get(url, timeout=20.0)
-    resp.raise_for_status()
-    content = getattr(resp, "content", None)
-    if isinstance(content, (bytes, bytearray)) and content:
-        text = bytes(content).decode("utf-8-sig", errors="replace")
-    else:
-        text = str(resp.text)
+    text = _fetch_csv_text(url, "members", http_get=http_get)
     return parse_members_csv(text)
+
+
+def load_squads_csv(
+    csv_url: str,
+    sample_csv_path: Path,
+    *,
+    use_sample: bool = False,
+    http_get: Callable[..., requests.Response] = requests.get,
+) -> list[dict[str, Any]]:
+    """Load approved squads from csv_url, or from sample_csv_path when use_sample is True."""
+    url = csv_url.strip()
+    if not url:
+        if not use_sample or not sample_csv_path.exists():
+            return []
+        return parse_squads_csv(sample_csv_path.read_text(encoding="utf-8-sig"))
+
+    text = _fetch_csv_text(url, "squads", http_get=http_get)
+    return parse_squads_csv(text)
 
 
 def load_exam_weeks(path: Path) -> set[date]:
@@ -398,6 +496,7 @@ def sync_data(
     as_of: date | None = None,
     now_utc: datetime | None = None,
     use_sample: bool = False,
+    env: Mapping[str, str] | None = None,
     http_get: Callable[..., requests.Response] = requests.get,
 ) -> dict[str, Any]:
     """Run one full sync pass and return the data.json payload."""
@@ -427,10 +526,18 @@ def sync_data(
         for m in prev_data.get("members", [])
         if m.get("handle")
     }
-    prev_squads = list(prev_data.get("squads", []))
 
-    csv_url = str((season_cfg.get("sheets") or {}).get("membersCsvUrl", "")).strip()
-    if not csv_url and not use_sample:
+    env_map = env if env is not None else os.environ
+    members_csv_url = str(env_map.get("MEMBERS_CSV_URL", "")).strip()
+    squads_csv_url = str(env_map.get("SQUADS_CSV_URL", "")).strip()
+
+    if not members_csv_url and not use_sample:
+        if prev_members:
+            logger.warning(
+                "MEMBERS_CSV_URL is empty and public/data.json already has %d member(s); keeping existing file.",
+                len(prev_members),
+            )
+            raise SyncAbortError("MEMBERS_CSV_URL is empty while existing members are present.")
         return {
             "generatedAt": current_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "season": {
@@ -446,8 +553,21 @@ def sync_data(
             },
         }
 
-    sample_csv = root_dir / "tests" / "fixtures" / "members.sample.csv"
-    roster = load_members_csv(csv_url, sample_csv, use_sample=use_sample, http_get=http_get)
+    sample_members_csv = root_dir / "tests" / "fixtures" / "members.sample.csv"
+    roster = load_members_csv(
+        members_csv_url,
+        sample_members_csv,
+        use_sample=use_sample,
+        http_get=http_get,
+    )
+
+    sample_squads_csv = root_dir / "tests" / "fixtures" / "squads.sample.csv"
+    raw_squads = load_squads_csv(
+        squads_csv_url,
+        sample_squads_csv,
+        use_sample=use_sample,
+        http_get=http_get,
+    )
 
     cf_client = client or CodeforcesClient()
     handles = [m["handle"] for m in roster]
@@ -531,6 +651,18 @@ def sync_data(
             }
         )
 
+    verified_handles = {
+        str(m.get("handle", "")).strip().lower()
+        for m in members_out
+        if m.get("verified") is True
+    }
+    squads_out: list[dict[str, Any]] = []
+    for squad in raw_squads:
+        verified_squad_handles = [h for h in squad.get("handles", []) if h in verified_handles]
+        if not verified_squad_handles:
+            continue
+        squads_out.append({**squad, "handles": verified_squad_handles})
+
     failed_handles = sorted(set(failed_handles))
     return {
         "generatedAt": current_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -540,7 +672,7 @@ def sync_data(
             "weeksCounted": weeks_counted,
         },
         "members": members_out,
-        "squads": prev_squads,
+        "squads": squads_out,
         "meta": {
             "syncOk": len(failed_handles) == 0,
             "failedHandles": failed_handles,
@@ -580,7 +712,11 @@ def main(argv: list[str] | None = None) -> int:
     client = FixtureClient(args.fixtures) if args.fixtures else None
     as_of = parse_ist_date(args.as_of) if args.as_of else None
     use_sample = bool(args.sample or args.fixtures)
-    payload = sync_data(root_dir=ROOT_DIR, client=client, as_of=as_of, use_sample=use_sample)
+    try:
+        payload = sync_data(root_dir=ROOT_DIR, client=client, as_of=as_of, use_sample=use_sample)
+    except SyncAbortError as exc:
+        logger.error("%s", exc)
+        return 1
     write_data_json(payload, ROOT_DIR / "public" / "data.json")
     return 0
 
