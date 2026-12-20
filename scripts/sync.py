@@ -297,16 +297,104 @@ def clean_handle(raw: str) -> str:
     return value
 
 
-def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
-    """Parse member CSV rows: keep latest duplicate per handle, then filter by consent == yes."""
+DEFAULT_MEMBER_HEADER_ALIASES: dict[str, list[str]] = {
+    "name": ["name"],
+    "year": ["year"],
+    "handle": ["handle", "codeforces id", "codeforces handle"],
+    "consent": ["consent"],
+    "consentPrefixes": ["show my name"],
+}
+
+
+def load_csv_headers(path: Path) -> dict[str, list[str]]:
+    """Load normalized CSV header aliases from config/csv-headers.json with safe defaults."""
+    if not path.exists():
+        return DEFAULT_MEMBER_HEADER_ALIASES
+    raw = load_json(path)
+    members_cfg = raw.get("members", {}) if isinstance(raw, dict) else {}
+    merged = dict(DEFAULT_MEMBER_HEADER_ALIASES)
+    for key in DEFAULT_MEMBER_HEADER_ALIASES:
+        vals = members_cfg.get(key)
+        if isinstance(vals, list):
+            merged[key] = [str(v).strip().lower() for v in vals if str(v).strip()]
+    return merged
+
+
+def _looks_like_html(text: str, content_type: str = "") -> bool:
+    ct = content_type.lower()
+    if "text/html" in ct or "application/xhtml" in ct:
+        return True
+    sample = text.lstrip("\ufeff").lstrip().lower()
+    return sample.startswith(("<!doctype", "<html", "<head", "<body", "<script", "<!--"))
+
+
+def _resolve_member_columns(
+    fieldnames: list[str] | tuple[str, ...] | None,
+    aliases: dict[str, list[str]],
+) -> tuple[dict[str, str], list[str]]:
+    normalized_headers = [(h or "").lstrip("\ufeff").strip().lower() for h in (fieldnames or [])]
+    col_map: dict[str, str] = {}
+
+    for field in ("name", "year", "handle", "consent"):
+        candidates = aliases.get(field, [])
+        for header in normalized_headers:
+            if header in candidates:
+                col_map[field] = header
+                break
+
+    if "consent" not in col_map:
+        prefixes = aliases.get("consentPrefixes", [])
+        for header in normalized_headers:
+            if any(header.startswith(prefix) for prefix in prefixes):
+                col_map["consent"] = header
+                break
+
+    return col_map, normalized_headers
+
+
+def parse_members_csv(
+    csv_text: str,
+    *,
+    header_aliases: dict[str, list[str]] | None = None,
+    strict: bool = False,
+) -> list[dict[str, str]]:
+    """Parse member CSV rows: resolve header aliases, keep latest duplicate, then filter consent == yes."""
+    aliases = header_aliases or DEFAULT_MEMBER_HEADER_ALIASES
     cleaned_text = csv_text.lstrip("\ufeff")
+
+    if _looks_like_html(cleaned_text):
+        logger.error("Members CSV response appears to be HTML, not CSV; keeping existing data.json.")
+        if strict:
+            raise SyncAbortError("Members CSV response is HTML, not CSV.")
+        return []
+
     if not cleaned_text.strip():
         logger.info("CSV rows read: 0; kept after consent filter: 0")
+        if strict:
+            raise SyncAbortError("Members CSV response is empty (no headers).")
         return []
 
     reader = csv.DictReader(io.StringIO(cleaned_text))
+    col_map, normalized_headers = _resolve_member_columns(reader.fieldnames, aliases)
+    missing = [col for col in ("handle", "consent") if col not in col_map]
+    if missing:
+        logger.error(
+            "Members CSV missing required column(s): %s. Normalized headers found: %s",
+            ", ".join(missing),
+            normalized_headers,
+        )
+        if strict:
+            raise SyncAbortError(f"Members CSV missing required column(s): {', '.join(missing)}.")
+        return []
+
     latest_by_handle: dict[str, tuple[int, dict[str, str], str]] = {}
     total_rows = 0
+    usable_handle_rows = 0
+
+    handle_col = col_map["handle"]
+    consent_col = col_map["consent"]
+    name_col = col_map.get("name")
+    year_col = col_map.get("year")
 
     for row_num, raw_row in enumerate(reader, start=1):
         row = {
@@ -318,12 +406,13 @@ def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
             continue
         total_rows += 1
 
-        handle = clean_handle(row.get("handle", ""))
+        handle = clean_handle(row.get(handle_col, ""))
         if not handle:
             logger.info("Skipping CSV row %d: unusable or empty handle", row_num)
             continue
+        usable_handle_rows += 1
 
-        consent = row.get("consent", "").strip().lower()
+        consent = row.get(consent_col, "").strip().lower()
         if handle in latest_by_handle:
             logger.info("Duplicate CSV handle %s at row %d: keeping latest row", handle, row_num)
             del latest_by_handle[handle]
@@ -331,12 +420,19 @@ def parse_members_csv(csv_text: str) -> list[dict[str, str]]:
         latest_by_handle[handle] = (
             row_num,
             {
-                "name": row.get("name", "").strip(),
-                "year": row.get("year", "").strip(),
+                "name": row.get(name_col, "").strip() if name_col else "",
+                "year": row.get(year_col, "").strip() if year_col else "",
                 "handle": handle,
             },
             consent,
         )
+
+    if strict and total_rows > 0 and usable_handle_rows == 0:
+        logger.error(
+            "Members CSV has %d row(s) but every handle is empty; keeping existing data.json.",
+            total_rows,
+        )
+        raise SyncAbortError("Members CSV has rows but every handle is empty.")
 
     kept: list[dict[str, str]] = []
     for handle, (row_num, entry, consent) in latest_by_handle.items():
@@ -418,11 +514,12 @@ def _fetch_csv_text(
     url: str,
     label: str,
     *,
-    http_get: Callable[..., requests.Response] = requests.get,
+    http_get: Callable[..., requests.Response] | None = None,
 ) -> str:
     """Fetch a published CSV URL safely without ever including the URL in logs or errors."""
+    getter = http_get or requests.get
     try:
-        resp = http_get(url, timeout=20.0)
+        resp = getter(url, timeout=20.0)
         resp.raise_for_status()
     except requests.HTTPError as exc:
         status = exc.response.status_code if exc.response is not None else "unknown"
@@ -433,6 +530,13 @@ def _fetch_csv_text(
         raise SyncAbortError(
             f"Network error fetching {label} CSV ({type(exc).__name__}); keeping existing data.json."
         ) from None
+
+    headers = getattr(resp, "headers", None) or {}
+    content_type = str(headers.get("Content-Type") or headers.get("content-type") or "")
+    if _looks_like_html("", content_type):
+        raise SyncAbortError(
+            f"{label.capitalize()} CSV response returned HTML Content-Type; keeping existing data.json."
+        )
 
     content = getattr(resp, "content", None)
     if isinstance(content, (bytes, bytearray)) and content:
@@ -445,17 +549,23 @@ def load_members_csv(
     sample_csv_path: Path,
     *,
     use_sample: bool = False,
-    http_get: Callable[..., requests.Response] = requests.get,
+    header_aliases: dict[str, list[str]] | None = None,
+    strict: bool = True,
+    http_get: Callable[..., requests.Response] | None = None,
 ) -> list[dict[str, str]]:
     """Load consented members from csv_url, or from sample_csv_path when use_sample is True."""
     url = csv_url.strip()
     if not url:
         if not use_sample:
             return []
-        return parse_members_csv(sample_csv_path.read_text(encoding="utf-8-sig"))
+        return parse_members_csv(
+            sample_csv_path.read_text(encoding="utf-8-sig"),
+            header_aliases=header_aliases,
+            strict=strict,
+        )
 
     text = _fetch_csv_text(url, "members", http_get=http_get)
-    return parse_members_csv(text)
+    return parse_members_csv(text, header_aliases=header_aliases, strict=strict)
 
 
 def load_squads_csv(
@@ -463,7 +573,7 @@ def load_squads_csv(
     sample_csv_path: Path,
     *,
     use_sample: bool = False,
-    http_get: Callable[..., requests.Response] = requests.get,
+    http_get: Callable[..., requests.Response] | None = None,
 ) -> list[dict[str, Any]]:
     """Load approved squads from csv_url, or from sample_csv_path when use_sample is True."""
     url = csv_url.strip()
@@ -496,8 +606,9 @@ def sync_data(
     as_of: date | None = None,
     now_utc: datetime | None = None,
     use_sample: bool = False,
+    allow_empty: bool = False,
     env: Mapping[str, str] | None = None,
-    http_get: Callable[..., requests.Response] = requests.get,
+    http_get: Callable[..., requests.Response] | None = None,
 ) -> dict[str, Any]:
     """Run one full sync pass and return the data.json payload."""
     config_dir = root_dir / "config"
@@ -505,6 +616,7 @@ def sync_data(
     scoring_cfg = load_json(config_dir / "scoring.json")
     exam_weeks = load_exam_weeks(config_dir / "exam-weeks.json")
     mock_scores = load_mock_scores(config_dir / "mock.json")
+    header_aliases = load_csv_headers(config_dir / "csv-headers.json")
 
     current_utc = now_utc or datetime.now(timezone.utc)
     today_ist = as_of or current_utc.astimezone(IST).date()
@@ -558,8 +670,17 @@ def sync_data(
         members_csv_url,
         sample_members_csv,
         use_sample=use_sample,
+        header_aliases=header_aliases,
+        strict=True,
         http_get=http_get,
     )
+
+    if not roster and prev_members and not allow_empty:
+        logger.warning(
+            "Members CSV yielded 0 consented members while public/data.json already has %d member(s); keeping existing file.",
+            len(prev_members),
+        )
+        raise SyncAbortError("Empty members list aborted without --allow-empty.")
 
     sample_squads_csv = root_dir / "tests" / "fixtures" / "squads.sample.csv"
     raw_squads = load_squads_csv(
@@ -569,9 +690,13 @@ def sync_data(
         http_get=http_get,
     )
 
-    cf_client = client or CodeforcesClient()
     handles = [m["handle"] for m in roster]
-    users_info, invalid_handles, info_failed_handles = cf_client.fetch_users_info(handles)
+    if handles:
+        cf_client = client or CodeforcesClient()
+        users_info, invalid_handles, info_failed_handles = cf_client.fetch_users_info(handles)
+    else:
+        cf_client = client
+        users_info, invalid_handles, info_failed_handles = {}, set(), set()
 
     failed_handles: list[str] = sorted(invalid_handles | info_failed_handles)
     verification_org = str(scoring_cfg.get("verificationOrganization", "GECP-ICPC")).strip()
@@ -651,6 +776,13 @@ def sync_data(
             }
         )
 
+    if not members_out and prev_members and not allow_empty:
+        logger.warning(
+            "Sync produced 0 verified members while public/data.json already has %d member(s); keeping existing file.",
+            len(prev_members),
+        )
+        raise SyncAbortError("Empty members list aborted without --allow-empty.")
+
     verified_handles = {
         str(m.get("handle", "")).strip().lower()
         for m in members_out
@@ -707,13 +839,24 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional IST date override (YYYY-MM-DD) for deterministic runs.",
     )
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Allow writing an empty members list when public/data.json already has members.",
+    )
     args = parser.parse_args(argv)
 
     client = FixtureClient(args.fixtures) if args.fixtures else None
     as_of = parse_ist_date(args.as_of) if args.as_of else None
     use_sample = bool(args.sample or args.fixtures)
     try:
-        payload = sync_data(root_dir=ROOT_DIR, client=client, as_of=as_of, use_sample=use_sample)
+        payload = sync_data(
+            root_dir=ROOT_DIR,
+            client=client,
+            as_of=as_of,
+            use_sample=use_sample,
+            allow_empty=args.allow_empty,
+        )
     except SyncAbortError as exc:
         logger.error("%s", exc)
         return 1

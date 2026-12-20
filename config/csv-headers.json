@@ -1,0 +1,9 @@
+{
+  "members": {
+    "name": ["name"],
+    "year": ["year"],
+    "handle": ["handle", "codeforces id", "codeforces handle"],
+    "consent": ["consent"],
+    "consentPrefixes": ["show my name"]
+  }
+}
