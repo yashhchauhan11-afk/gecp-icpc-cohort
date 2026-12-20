@@ -248,7 +248,7 @@ def test_csv_consent_and_handle_normalization() -> None:
 
 def _copy_offline_configs(tmp_path: Path) -> None:
     (tmp_path / "config").mkdir(exist_ok=True)
-    for name in ("scoring.json", "exam-weeks.json", "mock.json"):
+    for name in ("scoring.json", "exam-weeks.json", "mock.json", "csv-headers.json"):
         (tmp_path / "config" / name).write_text((ROOT / "config" / name).read_text(encoding="utf-8"), encoding="utf-8")
     season = json.loads((ROOT / "config" / "season.json").read_text(encoding="utf-8"))
     season.setdefault("sheets", {})["membersCsvUrl"] = ""
@@ -545,16 +545,20 @@ def test_members_csv_http_error_keeps_old_data_and_never_logs_url(
     assert "SECRET_TOKEN_XYZ" not in caplog.text
 
 
-def test_downloaded_csv_with_no_consented_rows_writes_empty_members(tmp_path: Path) -> None:
+def test_downloaded_csv_with_no_consented_rows_guard_and_allow_empty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scripts.sync as sync_mod
+
     _copy_offline_configs(tmp_path)
     (tmp_path / "public").mkdir()
-    (tmp_path / "public" / "data.json").write_text(
-        json.dumps({"members": [{"handle": "old", "verified": True}], "squads": []}),
-        encoding="utf-8",
-    )
+    original = json.dumps({"members": [{"handle": "old", "verified": True}], "squads": []})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
 
     def ok_no_consent_get(url: str, timeout: float = 20.0):
         class Resp:
+            headers = {"Content-Type": "text/csv; charset=utf-8"}
             content = b"name,year,handle,consent\nRohan,2nd Year,rohan_cf,no\n"
             text = content.decode("utf-8")
 
@@ -563,6 +567,22 @@ def test_downloaded_csv_with_no_consented_rows_writes_empty_members(tmp_path: Pa
 
         return Resp()
 
+    monkeypatch.setenv("MEMBERS_CSV_URL", "https://example.invalid/members.csv")
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(sync_mod.requests, "get", ok_no_consent_get)
+
+    # Without --allow-empty, existing members in data.json are preserved and exit is non-zero.
+    assert sync_main([]) == 1
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+
+    # With --allow-empty, empty members list is written cleanly and exit is 0.
+    assert sync_main(["--allow-empty"]) == 0
+    written = json.loads((tmp_path / "public" / "data.json").read_text(encoding="utf-8"))
+    assert written["members"] == []
+    assert written["squads"] == []
+
+    # On an empty bootstrap data.json, headers + zero consented rows writes members: [] even without --allow-empty.
     payload = sync_data(
         root_dir=tmp_path,
         env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
@@ -570,6 +590,144 @@ def test_downloaded_csv_with_no_consented_rows_writes_empty_members(tmp_path: Pa
     )
     assert payload["members"] == []
     assert payload["squads"] == []
+
+
+def test_form_question_header_aliases_from_config(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    from scripts.sync import load_csv_headers
+
+    aliases = load_csv_headers(tmp_path / "config" / "csv-headers.json")
+    form_csv = (
+        "Timestamp, Name , Year , Codeforces ID , Show my name on the public leaderboard \n"
+        "2026-12-19 10:00:00, Yash Chauhan , 2nd Year , YASHH7 , Yes \n"
+        "2026-12-19 10:05:00, Skip User , 1st Year , skip_cf , No \n"
+    )
+    parsed = parse_members_csv(form_csv, header_aliases=aliases, strict=True)
+    assert parsed == [{"name": "Yash Chauhan", "year": "2nd Year", "handle": "yashh7"}]
+
+    alt_csv = (
+        "Name,Year,Codeforces handle,Show my name in cohort\n"
+        "Priya Shah,3rd Year,@Priya_CF,YES\n"
+    )
+    assert parse_members_csv(alt_csv, header_aliases=aliases, strict=True) == [
+        {"name": "Priya Shah", "year": "3rd Year", "handle": "priya_cf"}
+    ]
+
+
+def test_html_response_aborts_and_preserves_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    original = json.dumps({"members": [{"handle": "aarav_cp", "verified": True}], "squads": []})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
+
+    secret_url = "https://docs.google.com/spreadsheets/d/SECRET_HTML_URL/pubhtml"
+    monkeypatch.setenv("MEMBERS_CSV_URL", secret_url)
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    def html_get(url: str, timeout: float = 20.0):
+        class Resp:
+            headers = {"Content-Type": "text/html; charset=utf-8"}
+            content = b"<!DOCTYPE html><html><body>Sign in</body></html>"
+            text = content.decode("utf-8")
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    monkeypatch.setattr(sync_mod.requests, "get", html_get)
+
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        exit_code = sync_main([])
+
+    assert exit_code == 1
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+    assert "SECRET_HTML_URL" not in caplog.text
+
+
+def test_missing_consent_column_logs_normalized_headers_and_aborts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    original = json.dumps({"members": [{"handle": "aarav_cp", "verified": True}], "squads": []})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
+
+    secret_url = "https://docs.google.com/spreadsheets/d/SECRET_MISSING_COL/pub?output=csv"
+    monkeypatch.setenv("MEMBERS_CSV_URL", secret_url)
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    def missing_col_get(url: str, timeout: float = 20.0):
+        class Resp:
+            headers = {"Content-Type": "text/csv; charset=utf-8"}
+            content = b"\xef\xbb\xbf Timestamp , Name , Codeforces ID , SecretRowValue\n2026-12-20,Yash,YASHH7,DoNotLogMe\n"
+            text = content.decode("utf-8")
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    monkeypatch.setattr(sync_mod.requests, "get", missing_col_get)
+
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        exit_code = sync_main([])
+
+    assert exit_code == 1
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+    assert "consent" in caplog.text
+    assert "['timestamp', 'name', 'codeforces id', 'secretrowvalue']" in caplog.text
+    assert "DoNotLogMe" not in caplog.text
+    assert "SECRET_MISSING_COL" not in caplog.text
+
+
+def test_csv_with_rows_but_all_empty_handles_aborts_and_preserves_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    original = json.dumps({"members": [{"handle": "aarav_cp", "verified": True}], "squads": []})
+    (tmp_path / "public" / "data.json").write_text(original, encoding="utf-8")
+
+    monkeypatch.setenv("MEMBERS_CSV_URL", "https://example.invalid/members.csv")
+    monkeypatch.delenv("SQUADS_CSV_URL", raising=False)
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    def empty_handles_get(url: str, timeout: float = 20.0):
+        class Resp:
+            headers = {"Content-Type": "text/csv; charset=utf-8"}
+            content = b"name,year,handle,consent\nAarav,2nd Year,  ,yes\nPriya,3rd Year,https://codeforces.com/profile/,yes\n"
+            text = content.decode("utf-8")
+
+            def raise_for_status(self) -> None:
+                return None
+
+        return Resp()
+
+    monkeypatch.setattr(sync_mod.requests, "get", empty_handles_get)
+
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        exit_code = sync_main([])
+
+    assert exit_code == 1
+    assert (tmp_path / "public" / "data.json").read_text(encoding="utf-8") == original
+    assert "every handle is empty" in caplog.text
 
 
 def test_squads_csv_parsing_approved_filter_verified_handles_and_message_sanitization(
