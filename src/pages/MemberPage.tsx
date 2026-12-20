@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
+import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import { computeWeeklyLeaguePoints, SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
 import { formatShortDate, getSeasonWeekStarts } from '../lib/ist';
@@ -24,7 +25,7 @@ function heatmapCellStyle(solves: number): { backgroundColor: string; opacity: n
 
 export function MemberPage() {
   const { handle = '' } = useParams<{ handle: string }>();
-  const { data, loading, error } = useCohortData();
+  const { data, loading, error, retry } = useCohortData();
 
   const normalizedHandle = handle.trim().toLowerCase();
   const member = data?.members.find((m) => m.handle.toLowerCase() === normalizedHandle) ?? null;
@@ -46,9 +47,7 @@ export function MemberPage() {
         title={handle ? `Member: ${handle}` : 'Member profile'}
         description="Individual rating line, practice streak, weekly balloons, and season solve history."
       >
-        <p role="alert" className="text-sm text-[var(--muted)]">
-          {error} Refresh the page to try again.
-        </p>
+        <DataErrorNotice message={error} onRetry={retry} />
       </PageIntro>
     );
   }
@@ -99,7 +98,7 @@ export function MemberPage() {
         <a
           href={`https://codeforces.com/profile/${encodeURIComponent(member.handle)}`}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="btn-primary"
         >
           Codeforces profile
@@ -118,9 +117,11 @@ export function MemberPage() {
             <h2 className="font-heading text-base font-semibold text-[var(--text)]">
               Rating line
             </h2>
-            <span className="tabular-nums text-xs text-[var(--muted)]">
-              Peak {maxRating ?? 'Unrated'}
-            </span>
+            {currentRating !== null && maxRating !== null && (
+              <span className="tabular-nums text-xs text-[var(--muted)]">
+                Peak {maxRating}
+              </span>
+            )}
           </div>
 
           <p className="tabular-nums text-2xl font-bold text-[var(--text)]">

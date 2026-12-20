@@ -1,18 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchCohortData, type DataPayload } from './data';
 
 interface CohortDataState {
   data: DataPayload | null;
   loading: boolean;
   error: string | null;
+  retry: () => void;
 }
 
 export function useCohortData(): CohortDataState {
-  const [state, setState] = useState<CohortDataState>({
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{
+    data: DataPayload | null;
+    loading: boolean;
+    error: string | null;
+  }>({
     data: null,
     loading: true,
     error: null,
   });
+
+  const retry = useCallback(() => {
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -22,19 +33,19 @@ export function useCohortData(): CohortDataState {
           setState({ data: payload, loading: false, error: null });
         }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (active) {
-          const message =
-            err instanceof Error
-              ? err.message
-              : 'Could not load cohort data. Refresh the page to try again.';
-          setState({ data: null, loading: false, error: message });
+          setState({
+            data: null,
+            loading: false,
+            error: 'Could not load the scoreboard. Try again in a minute.',
+          });
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
-  return state;
+  return { ...state, retry };
 }

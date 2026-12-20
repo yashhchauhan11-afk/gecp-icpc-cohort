@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
+import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import {
   getMemberWeek,
@@ -19,7 +20,7 @@ function formatRating(rating: number | null | undefined): string {
 }
 
 export function BoardPage() {
-  const { data, loading, error } = useCohortData();
+  const { data, loading, error, retry } = useCohortData();
   const [activeTab, setActiveTab] = useState<BoardTab>('week');
   const [selectedYear, setSelectedYear] = useState<string>('all');
 
@@ -151,11 +152,7 @@ export function BoardPage() {
           <p className="text-sm text-[var(--muted)]">Loading scoreboard…</p>
         )}
 
-        {!loading && error && (
-          <p role="alert" className="text-sm text-[var(--muted)]">
-            {error} Refresh the page to try again.
-          </p>
-        )}
+        {!loading && error && <DataErrorNotice message={error} onRetry={retry} />}
 
         {!loading && !error && allMembers.length === 0 && (
           <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-3">

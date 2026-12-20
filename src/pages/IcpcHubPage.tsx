@@ -12,6 +12,7 @@ export function IcpcHubPage() {
   return (
     <PageIntro
       title="ICPC Hub"
+      documentTitle={slug && activePage ? `${activePage.title} · ICPC Hub` : 'ICPC Hub'}
       description="Rules, calendar, eligibility, languages, India regionals, and contest day preparation."
     >
       <div className="grid gap-6 lg:grid-cols-[16rem_1fr] lg:items-start">

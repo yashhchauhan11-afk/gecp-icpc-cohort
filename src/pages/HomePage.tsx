@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
+import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import { rankWeeklyMembers, SEASON_CONFIG } from '../lib/data';
 import { formatShortDate, getCurrentIstWeekStart, getNextWeeklyContest } from '../lib/ist';
@@ -12,7 +13,7 @@ function padTwo(value: number): string {
 }
 
 export function HomePage() {
-  const { data, loading, error } = useCohortData();
+  const { data, loading, error, retry } = useCohortData();
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export function HomePage() {
   return (
     <PageIntro
       title="GECP ICPC practice room"
+      documentTitle="Home"
       description="Track weekly Codeforces practice, prepare for ICPC regionals, and find teammates for the July 2027 team selection."
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -68,7 +70,7 @@ export function HomePage() {
                 <a
                   href={countdown.link}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="btn-secondary"
                 >
                   Open contest group
@@ -102,11 +104,7 @@ export function HomePage() {
           <p className="text-sm text-[var(--muted)]">Loading this week’s scoreboard…</p>
         )}
 
-        {!loading && error && (
-          <p role="alert" className="text-sm text-[var(--muted)]">
-            {error} Refresh the page to try again.
-          </p>
-        )}
+        {!loading && error && <DataErrorNotice message={error} onRetry={retry} />}
 
         {!loading && !error && topFive.length === 0 && (
           <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-3">

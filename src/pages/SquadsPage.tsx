@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
 import type { MemberRecord } from '../lib/data';
 import { useCohortData } from '../lib/useCohortData';
@@ -12,7 +13,7 @@ function sanitizePlainText(raw: string, maxLength: number): string {
 }
 
 export function SquadsPage() {
-  const { data, loading, error } = useCohortData();
+  const { data, loading, error, retry } = useCohortData();
 
   const verifiedByHandle = new Map<string, MemberRecord>();
   for (const member of data?.members ?? []) {
@@ -52,11 +53,7 @@ export function SquadsPage() {
 
       {loading && <p className="text-sm text-[var(--muted)]">Loading squads…</p>}
 
-      {!loading && error && (
-        <p role="alert" className="text-sm text-[var(--muted)]">
-          {error} Refresh the page to try again.
-        </p>
-      )}
+      {!loading && error && <DataErrorNotice message={error} onRetry={retry} />}
 
       {!loading && !error && visibleSquads.length === 0 && (
         <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
