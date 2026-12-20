@@ -16,6 +16,9 @@ import { TrialSprintPage } from './pages/TrialSprintPage';
 const IcpcHubPage = lazy(() =>
   import('./pages/IcpcHubPage').then((mod) => ({ default: mod.IcpcHubPage })),
 );
+const SelectionPage = lazy(() =>
+  import('./pages/SelectionPage').then((mod) => ({ default: mod.SelectionPage })),
+);
 
 export function App() {
   return (
@@ -45,6 +48,16 @@ export function App() {
           <Route path="contests" element={<ContestsPage />} />
           <Route path="squads" element={<SquadsPage />} />
           <Route path="join" element={<JoinPage />} />
+          <Route
+            path="selection"
+            element={
+              <Suspense
+                fallback={<p className="text-sm text-[var(--muted)]">Loading selection guide…</p>}
+              >
+                <SelectionPage />
+              </Suspense>
+            }
+          />
           <Route path="trial-sprint" element={<TrialSprintPage />} />
           <Route path="conduct" element={<ConductPage />} />
           <Route path="privacy" element={<PrivacyPage />} />

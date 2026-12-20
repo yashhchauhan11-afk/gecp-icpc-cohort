@@ -45,6 +45,15 @@ export function JoinPage() {
       title="Join the cohort"
       description="Follow three steps to join the GECP ICPC practice cohort and verify your Codeforces handle."
     >
+      <div>
+        <Link
+          to="/selection"
+          className="text-sm font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+        >
+          How selection works
+        </Link>
+      </div>
+
       <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-5">
         <ol className="space-y-5">
           <li className="space-y-2 border-b border-[var(--line)] pb-5">

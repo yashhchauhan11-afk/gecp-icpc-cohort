@@ -69,3 +69,18 @@ The sync runs automatically every 6 hours (`0 */6 * * *`). To run it immediately
 ### 7. Toggle the public-history notice (`repoPublic`)
 
 In `config/season.json`, set `"repoPublic": true` when the GitHub repository is public so `/privacy` displays the notice that earlier copies of `public/data.json` may remain in git history after removal. Set `"repoPublic": false` if the repository is private and that notice should be hidden.
+
+### 8. Configure selection decisions (`config/selection.json`)
+
+Edit `config/selection.json` to publish organiser decisions shown on `/selection`. Leaving any field empty (`""`) displays a **To be announced** badge automatically:
+
+- `maxTeams` — maximum number of teams the college will sponsor/send.
+- `finalDecision` — who makes the final team selection decision in July.
+- `tieBreak` — tie-breaking order when overall scores tie.
+- `languagePolicy` — programming language guidance for selected teams.
+- `coach` — faculty coach name and confirmation status.
+- `feesAndTravel` — who pays ICPC registration and regional travel fees.
+- `appeals` — how students can question a score or ask for a review.
+- `lateJoiners` — how members who join mid-season are evaluated.
+- `mockCriteria` (optional) — how the 0–15 mock teamwork score is graded; when omitted or empty, `/selection` displays **To be announced**.
+

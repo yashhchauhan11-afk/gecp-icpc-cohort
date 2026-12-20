@@ -1,0 +1,280 @@
+import { MarkdownContent } from '../components/MarkdownContent';
+import { PageIntro } from '../components/PageIntro';
+import { SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
+import {
+  getSelectionDocument,
+  parseQuestionsBlock,
+  SELECTION_CONFIG,
+} from '../lib/selection';
+import { computeSelectionExample, WORKED_EXAMPLE_INPUTS } from '../lib/selectionScore';
+import { isSafeHttpUrl } from '../lib/url';
+
+function DecisionValue({ value }: { value: string | undefined }) {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) {
+    return (
+      <span className="inline-block rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-xs font-medium text-[var(--text)]">
+        To be announced
+      </span>
+    );
+  }
+  return <span className="text-sm text-[var(--text)]">{trimmed}</span>;
+}
+
+export function SelectionPage() {
+  const doc = getSelectionDocument();
+  const example = computeSelectionExample(SCORING_CONFIG);
+  const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
+  const hasReportUrl = isSafeHttpUrl(reportUrl);
+
+  const weights = SCORING_CONFIG.weights;
+  const contestsWeight = weights.contests + weights.upsolves;
+  const scoreBars = [
+    {
+      label: 'Consistency',
+      maxPoints: weights.consistency,
+      color: 'var(--balloon-2)',
+      description: 'Share of counted weeks where you hit your weekly practice target.',
+    },
+    {
+      label: 'Contests and upsolves',
+      maxPoints: contestsWeight,
+      color: 'var(--balloon-3)',
+      description: 'Rated Codeforces rounds played plus missed contest problems solved later.',
+    },
+    {
+      label: 'Difficulty growth',
+      maxPoints: weights.growth,
+      color: 'var(--balloon-4)',
+      description: 'Gain in your median solved problem rating across the season.',
+    },
+    {
+      label: 'Mock contests',
+      maxPoints: weights.mock,
+      color: 'var(--balloon-1)',
+      description: 'Teamwork score from May and June shared-computer practice contests.',
+    },
+  ];
+
+  const decisionRows = [
+    { label: 'Final decision', value: SELECTION_CONFIG.finalDecision },
+    { label: 'Maximum teams', value: SELECTION_CONFIG.maxTeams },
+    { label: 'Tie-break rule', value: SELECTION_CONFIG.tieBreak },
+    { label: 'Faculty coach', value: SELECTION_CONFIG.coach },
+    { label: 'Language policy', value: SELECTION_CONFIG.languagePolicy },
+    { label: 'Fees and travel', value: SELECTION_CONFIG.feesAndTravel },
+  ];
+
+  return (
+    <PageIntro
+      title={doc.title}
+      description="Plain guide to weekly practice, season scoring, and July ICPC team selection."
+    >
+      {doc.updatedOn && (
+        <p className="text-xs font-medium text-[var(--muted)]">
+          Last updated: <span className="tabular-nums text-[var(--text)]">{doc.updatedOn}</span>
+        </p>
+      )}
+
+      <div className="space-y-6">
+        {doc.sections.map((section) => {
+          const isQuestions = section.id === 'questions';
+          const questions = isQuestions ? parseQuestionsBlock(section.body) : [];
+
+          return (
+            <section
+              key={section.id}
+              id={section.id}
+              aria-labelledby={`heading-${section.id}`}
+              className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4"
+            >
+              <h2
+                id={`heading-${section.id}`}
+                className="font-heading text-xl font-semibold text-[var(--text)]"
+              >
+                {section.heading}
+              </h2>
+
+              {!isQuestions && section.body && <MarkdownContent markdown={section.body} />}
+
+              {section.id === 'timeline' && (
+                <div className="space-y-4">
+                  <ul className="space-y-2.5 border-l-2 border-[var(--line)] pl-4 text-sm text-[var(--muted)]">
+                    <li>
+                      <strong className="font-semibold text-[var(--text)]">
+                        {SEASON_CONFIG.start} to {SEASON_CONFIG.end}:
+                      </strong>{' '}
+                      weekly practice and Saturday virtual contests.
+                    </li>
+                    <li>
+                      <strong className="font-semibold text-[var(--text)]">Jul 2027:</strong>{' '}
+                      three-student ICPC teams are formed.
+                    </li>
+                  </ul>
+
+                  <div className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-2">
+                    <p className="text-xs font-semibold text-[var(--text)]">
+                      Reported in the 2026 season, confirm every year
+                    </p>
+                    <ul className="space-y-1.5 text-sm text-[var(--muted)]">
+                      <li>
+                        <strong className="font-semibold text-[var(--text)]">
+                          Roughly Jun to Sep:
+                        </strong>{' '}
+                        team registration window.
+                      </li>
+                      <li>
+                        <strong className="font-semibold text-[var(--text)]">Around Oct:</strong>{' '}
+                        online preliminary contest round.
+                      </li>
+                      <li>
+                        <strong className="font-semibold text-[var(--text)]">
+                          Around Dec and Jan:
+                        </strong>{' '}
+                        onsite regional rounds.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {section.id === 'how-your-score-is-built' && (
+                <div className="space-y-5">
+                  <div className="space-y-4" aria-label="Score breakdown bars">
+                    {scoreBars.map((bar) => {
+                      const widthPct =
+                        example.maxTotal > 0 ? Math.round((bar.maxPoints / example.maxTotal) * 100) : 0;
+                      return (
+                        <div key={bar.label} className="space-y-1.5">
+                          <div className="flex items-baseline justify-between gap-2 text-sm">
+                            <span className="font-semibold text-[var(--text)]">{bar.label}</span>
+                            <span className="tabular-nums text-xs font-medium text-[var(--muted)]">
+                              {bar.maxPoints} / {example.maxTotal}
+                            </span>
+                          </div>
+                          <div className="h-2.5 w-full overflow-hidden rounded-[4px] border border-[var(--line)] bg-[var(--bg)]">
+                            <div
+                              className="h-full"
+                              style={{ width: `${widthPct}%`, backgroundColor: bar.color }}
+                            />
+                          </div>
+                          <p className="max-w-[75ch] text-xs text-[var(--muted)]">{bar.description}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    aria-label="Worked score example"
+                    className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 space-y-2.5"
+                  >
+                    <p className="text-xs font-semibold text-[var(--text)]">
+                      Example, not a real member
+                    </p>
+                    <p className="max-w-[75ch] text-sm text-[var(--muted)]">
+                      {WORKED_EXAMPLE_INPUTS.countedWeeks} counted weeks with{' '}
+                      {WORKED_EXAMPLE_INPUTS.activeWeeks} active, {WORKED_EXAMPLE_INPUTS.ratedContests}{' '}
+                      rated contests, {WORKED_EXAMPLE_INPUTS.upsolves} upsolves, median rating up by{' '}
+                      {WORKED_EXAMPLE_INPUTS.medianGrowthPoints} points, mock score{' '}
+                      {WORKED_EXAMPLE_INPUTS.mockScore}.
+                    </p>
+                    <p className="tabular-nums text-sm font-semibold text-[var(--text)]">
+                      {example.consistency} + {example.contestsAndUpsolves} + {example.growth} +{' '}
+                      {example.mock} = {example.total} out of {example.maxTotal}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {section.id === 'what-counts' && (
+                <p className="max-w-[75ch] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]">
+                  Quality solves only: problem rating must be at least max(
+                  {SCORING_CONFIG.minProblemRating}, your rating minus{' '}
+                  {SCORING_CONFIG.ratingFloorOffset}), capped at{' '}
+                  {SCORING_CONFIG.maxQualitySolvesPerWeek} per week.
+                </p>
+              )}
+
+              {section.id === 'mock-contests' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
+                  <span className="text-sm font-medium text-[var(--muted)]">
+                    Mock selection criteria
+                  </span>
+                  <DecisionValue value={SELECTION_CONFIG.mockCriteria} />
+                </div>
+              )}
+
+              {section.id === 'how-teams-are-chosen-in-july' && (
+                <dl className="divide-y divide-[var(--line)] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-4">
+                  {decisionRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex flex-wrap items-baseline justify-between gap-2 py-2.5"
+                    >
+                      <dt className="text-sm font-medium text-[var(--muted)]">{row.label}</dt>
+                      <dd className="max-w-[42ch] text-right sm:text-left">
+                        <DecisionValue value={row.value} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              {section.id === 'fair-play-and-rules' && (
+                <div className="space-y-3">
+                  <dl className="divide-y divide-[var(--line)] rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
+                      <dt className="text-sm font-medium text-[var(--muted)]">
+                        Questions and appeals
+                      </dt>
+                      <dd className="max-w-[42ch]">
+                        <DecisionValue value={SELECTION_CONFIG.appeals} />
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
+                      <dt className="text-sm font-medium text-[var(--muted)]">Late joiners</dt>
+                      <dd className="max-w-[42ch]">
+                        <DecisionValue value={SELECTION_CONFIG.lateJoiners} />
+                      </dd>
+                    </div>
+                  </dl>
+                  {hasReportUrl && (
+                    <div>
+                      <a
+                        href={reportUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary"
+                      >
+                        Ask a question or file an appeal
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isQuestions && (
+                <div className="divide-y divide-[var(--line)]">
+                  {questions.map((item) => (
+                    <div key={item.question} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                      <h3 className="font-heading text-base font-semibold text-[var(--text)]">
+                        {item.question}
+                      </h3>
+                      <MarkdownContent markdown={item.answer} />
+                      {item.question.toLowerCase().includes('pay') && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
+                          <span className="font-medium text-[var(--muted)]">Who pays:</span>
+                          <DecisionValue value={SELECTION_CONFIG.feesAndTravel} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </PageIntro>
+  );
+}

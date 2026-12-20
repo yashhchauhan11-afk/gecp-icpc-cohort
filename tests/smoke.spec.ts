@@ -9,6 +9,7 @@ const ROUTES = [
   { path: '/contests', heading: 'Weekly contests' },
   { path: '/squads', heading: 'Squads' },
   { path: '/join', heading: 'Join the cohort' },
+  { path: '/selection', heading: 'How selection works' },
   { path: '/trial-sprint', heading: 'Trial sprint' },
   { path: '/conduct', heading: 'Code of conduct' },
   { path: '/privacy', heading: 'Privacy' },
