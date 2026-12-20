@@ -35,7 +35,7 @@ config/exam-weeks.json    weeks excluded from the consistency denominator
 config/mock.json          manual mock-contest chemistry scores 0-15 per handle
 content/icpc/*.md         ICPC Hub pages, each with front matter: title, source, verifiedOn
 content/roadmap.json      roadmap steps
-content/contests.json     weekly contests and upsolve lists
+public/contests.json      weekly contests and upsolve lists
 scripts/sync.py           data engine
 public/data.json          generated, committed by the Action only when content changed
 src/                      app
