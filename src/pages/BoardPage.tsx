@@ -110,23 +110,32 @@ export function BoardPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label htmlFor="board-year-filter" className="text-sm text-[var(--muted)]">
-            Year
-          </label>
-          <select
-            id="board-year-filter"
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
-            className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            to="/selection"
+            className="text-sm font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
           >
-            <option value="all">All years</option>
-            {yearOptions.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
+            How selection works
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="board-year-filter" className="text-sm text-[var(--muted)]">
+              Year
+            </label>
+            <select
+              id="board-year-filter"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
+            >
+              <option value="all">All years</option>
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 

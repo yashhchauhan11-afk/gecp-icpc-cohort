@@ -40,6 +40,14 @@ export function IcpcHubPage() {
                 </li>
               );
             })}
+            <li className="lg:w-full lg:border-t lg:border-[var(--line)] lg:pt-1 lg:mt-1">
+              <Link
+                to="/selection"
+                className="block rounded-[4px] border border-transparent px-3 py-2 text-sm font-medium text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
+              >
+                How selection works
+              </Link>
+            </li>
           </ul>
         </nav>
 

@@ -40,6 +40,9 @@ export function HomePage() {
         <Link to="/board" className="btn-secondary">
           Open the board
         </Link>
+        <Link to="/selection" className="btn-secondary">
+          How selection works
+        </Link>
       </div>
 
       {countdown && (

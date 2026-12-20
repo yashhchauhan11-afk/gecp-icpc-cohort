@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { isSafeHttpUrl } from '../lib/url';
+
+function isSafeInternalPath(url: string): boolean {
+  return url.startsWith('/') && !url.startsWith('//') && !url.includes('\\');
+}
 
 type Block =
   | { type: 'heading'; level: 2 | 3; text: string }
@@ -108,6 +113,17 @@ function renderInline(text: string): ReactNode[] {
     if (linkMatch) {
       const label = linkMatch[1];
       const url = linkMatch[2].trim();
+      if (isSafeInternalPath(url)) {
+        return (
+          <Link
+            key={idx}
+            to={url}
+            className="text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+          >
+            {label}
+          </Link>
+        );
+      }
       if (isSafeHttpUrl(url)) {
         return (
           <a
