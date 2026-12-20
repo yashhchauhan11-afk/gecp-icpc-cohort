@@ -1,10 +1,10 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { BoardPage } from './pages/BoardPage';
 import { ConductPage } from './pages/ConductPage';
 import { ContestsPage } from './pages/ContestsPage';
 import { HomePage } from './pages/HomePage';
-import { IcpcHubPage } from './pages/IcpcHubPage';
 import { JoinPage } from './pages/JoinPage';
 import { MemberPage } from './pages/MemberPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -12,6 +12,10 @@ import { PrivacyPage } from './pages/PrivacyPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { SquadsPage } from './pages/SquadsPage';
 import { TrialSprintPage } from './pages/TrialSprintPage';
+
+const IcpcHubPage = lazy(() =>
+  import('./pages/IcpcHubPage').then((mod) => ({ default: mod.IcpcHubPage })),
+);
 
 export function App() {
   return (
@@ -21,7 +25,22 @@ export function App() {
           <Route index element={<HomePage />} />
           <Route path="board" element={<BoardPage />} />
           <Route path="u/:handle" element={<MemberPage />} />
-          <Route path="icpc" element={<IcpcHubPage />} />
+          <Route
+            path="icpc"
+            element={
+              <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading ICPC Hub…</p>}>
+                <IcpcHubPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="icpc/:slug"
+            element={
+              <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading ICPC Hub…</p>}>
+                <IcpcHubPage />
+              </Suspense>
+            }
+          />
           <Route path="roadmap" element={<RoadmapPage />} />
           <Route path="contests" element={<ContestsPage />} />
           <Route path="squads" element={<SquadsPage />} />

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { SEASON_CONFIG } from '../lib/data';
+import { isSafeHttpUrl } from '../lib/url';
 import {
   applyTheme,
   getInitialTheme,
@@ -32,6 +34,9 @@ export function Layout() {
     media.addEventListener('change', handleChange);
     return () => media.removeEventListener('change', handleChange);
   }, []);
+
+  const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
+  const showReportLink = isSafeHttpUrl(reportUrl);
 
   const toggleTheme = () => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -113,6 +118,16 @@ export function Layout() {
         <div className="mx-auto flex w-full max-w-[72rem] flex-wrap items-center justify-between gap-4 px-4 py-5 text-sm text-[var(--muted)] sm:px-6">
           <p>Government Engineering College, Patan — ICPC practice cohort</p>
           <div className="flex items-center gap-5">
+            {showReportLink && (
+              <a
+                href={reportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[var(--text)]"
+              >
+                Spot a mistake? Tell us
+              </a>
+            )}
             <Link to="/conduct" className="hover:text-[var(--text)]">
               Conduct
             </Link>
