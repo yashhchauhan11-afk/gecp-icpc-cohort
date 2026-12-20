@@ -1,0 +1,294 @@
+{
+  "steps": [
+    {
+      "step": 1,
+      "title": "C++ STL and fast IO",
+      "goal": "Use fast input/output and core STL containers (vector, set, map, sort) without TLE or boilerplate bugs.",
+      "reading": [
+        {
+          "title": "Fast Input & Output",
+          "url": "https://usaco.guide/general/fast-io",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Introduction to Data Structures",
+          "url": "https://usaco.guide/bronze/intro-ds",
+          "source": "USACO Guide"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Strings (800–1000)",
+          "url": "https://codeforces.com/problemset?tags=strings,800-1000"
+        },
+        {
+          "label": "Data structures (800–1000)",
+          "url": "https://codeforces.com/problemset?tags=data+structures,800-1000"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Implementation",
+      "goal": "Translate problem statements into clean, bug-free loops, grid simulations, and edge-case checks.",
+      "reading": [
+        {
+          "title": "Simulation",
+          "url": "https://usaco.guide/bronze/simulation",
+          "source": "USACO Guide"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Implementation (800–1000)",
+          "url": "https://codeforces.com/problemset?tags=implementation,800-1000"
+        },
+        {
+          "label": "Implementation (1000–1200)",
+          "url": "https://codeforces.com/problemset?tags=implementation,1000-1200"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Sorting and greedy",
+      "goal": "Sort intervals, pairs, or custom comparators and justify greedy choices with exchange arguments.",
+      "reading": [
+        {
+          "title": "Introduction to Sorting",
+          "url": "https://usaco.guide/bronze/intro-sorting",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Greedy Algorithms with Sorting",
+          "url": "https://usaco.guide/silver/greedy-sorting",
+          "source": "USACO Guide"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Sortings (800–1000)",
+          "url": "https://codeforces.com/problemset?tags=sortings,800-1000"
+        },
+        {
+          "label": "Greedy (900–1200)",
+          "url": "https://codeforces.com/problemset?tags=greedy,900-1200"
+        },
+        {
+          "label": "Greedy (1200–1400)",
+          "url": "https://codeforces.com/problemset?tags=greedy,1200-1400"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Binary search",
+      "goal": "Apply lower_bound/upper_bound and binary search on monotonic answer predicates without off-by-one errors.",
+      "reading": [
+        {
+          "title": "Binary Search",
+          "url": "https://usaco.guide/silver/binary-search",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Binary Search",
+          "url": "https://cp-algorithms.com/num_methods/binary_search.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Binary search (900–1200)",
+          "url": "https://codeforces.com/problemset?tags=binary+search,900-1200"
+        },
+        {
+          "label": "Binary search (1200–1400)",
+          "url": "https://codeforces.com/problemset?tags=binary+search,1200-1400"
+        },
+        {
+          "label": "Binary search (1400–1600)",
+          "url": "https://codeforces.com/problemset?tags=binary+search,1400-1600"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Prefix sums",
+      "goal": "Answer static range sum queries in O(1) and combine prefix arrays with difference arrays and two pointers.",
+      "reading": [
+        {
+          "title": "Introduction to Prefix Sums",
+          "url": "https://usaco.guide/silver/prefix-sums",
+          "source": "USACO Guide"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Two pointers (900–1200)",
+          "url": "https://codeforces.com/problemset?tags=two+pointers,900-1200"
+        },
+        {
+          "label": "Brute force (1000–1300)",
+          "url": "https://codeforces.com/problemset?tags=brute+force,1000-1300"
+        }
+      ]
+    },
+    {
+      "step": 6,
+      "title": "BFS / DFS",
+      "goal": "Represent graphs with adjacency lists and traverse components, grids, and trees using BFS and DFS.",
+      "reading": [
+        {
+          "title": "Graph Traversal",
+          "url": "https://usaco.guide/silver/dfs",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Breadth-First Search",
+          "url": "https://cp-algorithms.com/graph/breadth-first-search.html",
+          "source": "CP-Algorithms"
+        },
+        {
+          "title": "Depth-First Search",
+          "url": "https://cp-algorithms.com/graph/depth-first-search.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "DFS and similar (1000–1200)",
+          "url": "https://codeforces.com/problemset?tags=dfs+and+similar,1000-1200"
+        },
+        {
+          "label": "DFS and similar (1200–1500)",
+          "url": "https://codeforces.com/problemset?tags=dfs+and+similar,1200-1500"
+        },
+        {
+          "label": "Graphs (1100–1400)",
+          "url": "https://codeforces.com/problemset?tags=graphs,1100-1400"
+        }
+      ]
+    },
+    {
+      "step": 7,
+      "title": "Shortest paths",
+      "goal": "Compute single-source shortest paths on weighted graphs with Dijkstra and state-space BFS.",
+      "reading": [
+        {
+          "title": "Shortest Paths with Non-Negative Edge Weights",
+          "url": "https://usaco.guide/gold/shortest-paths",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Dijkstra Algorithm",
+          "url": "https://cp-algorithms.com/graph/dijkstra.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Shortest paths (1200–1500)",
+          "url": "https://codeforces.com/problemset?tags=shortest+paths,1200-1500"
+        },
+        {
+          "label": "Shortest paths (1500–1700)",
+          "url": "https://codeforces.com/problemset?tags=shortest+paths,1500-1700"
+        }
+      ]
+    },
+    {
+      "step": 8,
+      "title": "DSU",
+      "goal": "Maintain dynamic connected components and Kruskal MSTs in near-O(1) time with path compression and union by size.",
+      "reading": [
+        {
+          "title": "Disjoint Set Union",
+          "url": "https://usaco.guide/gold/dsu",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Disjoint Set Union",
+          "url": "https://cp-algorithms.com/data_structures/disjoint_set_union.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "DSU (1200–1500)",
+          "url": "https://codeforces.com/problemset?tags=dsu,1200-1500"
+        },
+        {
+          "label": "DSU (1500–1800)",
+          "url": "https://codeforces.com/problemset?tags=dsu,1500-1800"
+        }
+      ]
+    },
+    {
+      "step": 9,
+      "title": "Basic DP",
+      "goal": "Define clear states, transitions, and base cases for 1D/2D DP, knapsack, and LIS problems.",
+      "reading": [
+        {
+          "title": "Introduction to DP",
+          "url": "https://usaco.guide/gold/intro-dp",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Introduction to Dynamic Programming",
+          "url": "https://cp-algorithms.com/dynamic_programming/intro-to-dp.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "DP (1000–1300)",
+          "url": "https://codeforces.com/problemset?tags=dp,1000-1300"
+        },
+        {
+          "label": "DP (1300–1500)",
+          "url": "https://codeforces.com/problemset?tags=dp,1300-1500"
+        },
+        {
+          "label": "DP (1500–1700)",
+          "url": "https://codeforces.com/problemset?tags=dp,1500-1700"
+        }
+      ]
+    },
+    {
+      "step": 10,
+      "title": "Number theory",
+      "goal": "Handle modular arithmetic, GCD/LCM, prime sieves, and factorization cleanly without 64-bit overflows.",
+      "reading": [
+        {
+          "title": "Divisibility",
+          "url": "https://usaco.guide/gold/divisibility",
+          "source": "USACO Guide"
+        },
+        {
+          "title": "Sieve of Eratosthenes",
+          "url": "https://cp-algorithms.com/algebra/sieve-of-eratosthenes.html",
+          "source": "CP-Algorithms"
+        },
+        {
+          "title": "Euclidean Algorithm",
+          "url": "https://cp-algorithms.com/algebra/euclid-algorithm.html",
+          "source": "CP-Algorithms"
+        }
+      ],
+      "practice": [
+        {
+          "label": "Number theory (900–1200)",
+          "url": "https://codeforces.com/problemset?tags=number+theory,900-1200"
+        },
+        {
+          "label": "Number theory (1200–1500)",
+          "url": "https://codeforces.com/problemset?tags=number+theory,1200-1500"
+        },
+        {
+          "label": "Math (1000–1300)",
+          "url": "https://codeforces.com/problemset?tags=math,1000-1300"
+        }
+      ]
+    }
+  ]
+}
