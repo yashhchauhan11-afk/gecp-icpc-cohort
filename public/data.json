@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T17:02:59Z",
+  "generatedAt": "2026-12-20T21:18:20Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-05-30",
-    "weeksCounted": 0
+    "weeksCounted": 1
   },
   "members": [
     {
@@ -16,7 +16,7 @@
       "maxRating": null,
       "weeks": [
         {
-          "start": "2026-12-14",
+          "start": "2026-12-21",
           "solves": 0,
           "contests": 0,
           "upsolves": 0,
@@ -25,7 +25,8 @@
       ],
       "streakWeeks": 0,
       "badges": [
-        "Verified"
+        "Verified",
+        "Founding member"
       ],
       "score": {
         "consistency": 0.0,
