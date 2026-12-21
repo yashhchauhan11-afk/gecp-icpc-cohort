@@ -103,9 +103,38 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
     await expect(
       page.getByRole('heading', {
         level: 2,
-        name: '3. Set your Codeforces Organization to GECP-ICPC',
+        name: '3. Type GECP-ICPC in your Codeforces Organization box',
       }),
     ).toBeVisible();
+    const step3 = page.locator('#step-organization');
+    await expect(step3).toContainText(
+      'You are not joining a group. You only type this text in your profile.',
+    );
+    await expect(step3).toContainText('You do not need to fill in any other box on that page.');
+    await expect(step3.locator('ol li')).toHaveText([
+      'Log in to Codeforces.',
+      'On the settings page, find the box named Organization.',
+      'Type GECP-ICPC.',
+      'Click Save changes.',
+    ]);
+    await expect(step3).toContainText(
+      'If Codeforces asks you to log in first, log in, then press the button again.',
+    );
+
+    const orgSettingsLink = step3.getByRole('link', { name: /Open my Codeforces settings/ });
+    await expect(orgSettingsLink).toHaveAttribute('href', 'https://codeforces.com/settings/social');
+    await expect(orgSettingsLink).toHaveAttribute('target', '_blank');
+    await expect(orgSettingsLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(orgSettingsLink).toContainText('(opens in a new tab)');
+    await expect(step3.getByRole('button', { name: 'Copy GECP-ICPC' })).toBeVisible();
+
+    const exampleBox = step3.locator('[aria-hidden="true"]');
+    await expect(exampleBox).toContainText('Example of the box');
+    await expect(exampleBox).toContainText('Picture only. You type on the Codeforces page.');
+    await expect(exampleBox.locator('input, button, a')).toHaveCount(0);
+    expect(await exampleBox.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    expect(await step3.locator('code.select-all').evaluate((el) => getComputedStyle(el).userSelect)).toBe('all');
+
     await expect(
       page.getByRole('heading', { level: 2, name: '4. Check your status' }),
     ).toBeVisible();
@@ -120,13 +149,17 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
     const step2Outline = await step2Heading.evaluate((el) => getComputedStyle(el).outlineStyle);
     expect(step2Outline).not.toBe('none');
 
-    // Keyboard tab order from Step 1 onward reaches Step 2 button
+    // Keyboard tab order from Step 1 onward reaches Step 2 and Step 3 buttons
     await registerLink.focus();
     await expect(registerLink).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'I already have an account' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Open registration form' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(orgSettingsLink).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(step3.getByRole('button', { name: 'Copy GECP-ICPC' })).toBeFocused();
 
     // Check my status: empty input
     await page.getByLabel('Codeforces username').fill('   ');
@@ -164,7 +197,13 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
     const statusBox = page.locator('#step-check-status [aria-live="polite"]');
     await expect(statusBox).toContainText('We cannot see this handle yet.');
     await expect(statusBox).toContainText('You created a Codeforces account.');
-    await expect(statusBox).toContainText('Your Organization is set to GECP-ICPC.');
+    const checklistOrgLink = statusBox.getByRole('link', {
+      name: /Your Organization is set to GECP-ICPC/,
+    });
+    await expect(checklistOrgLink).toHaveAttribute('href', 'https://codeforces.com/settings/social');
+    await expect(checklistOrgLink).toHaveAttribute('target', '_blank');
+    await expect(checklistOrgLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(checklistOrgLink).toContainText('(opens in a new tab)');
     await expect(statusBox).toContainText('You typed the same username in the form.');
     await expect(statusBox).toContainText('The next update has run. It happens every 6 hours.');
     const retryRegisterLink = statusBox.getByRole('link', { name: /Create my Codeforces account/ });
@@ -201,7 +240,7 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
 
-    // 360px responsive layout & full-width Step 1 CTA button
+    // 360px responsive layout & full-width Step 1 CTA button & Step 3 button wrapping
     await page.setViewportSize({ width: 360, height: 740 });
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -210,6 +249,10 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
     const mobileBtnBox = await registerLink.boundingBox();
     const cardBox = await step1Card.boundingBox();
     expect(mobileBtnBox?.width ?? 0).toBeGreaterThan((cardBox?.width ?? 320) * 0.8);
+    const settingsBtnBox = await orgSettingsLink.boundingBox();
+    const copyBtnBox = await step3.getByRole('button', { name: 'Copy GECP-ICPC' }).boundingBox();
+    expect((settingsBtnBox?.x ?? 0) + (settingsBtnBox?.width ?? 0)).toBeLessThanOrEqual(360);
+    expect((copyBtnBox?.x ?? 0) + (copyBtnBox?.width ?? 0)).toBeLessThanOrEqual(360);
 
     // /selection includes new FAQ entry
     await page.goto('/selection');
@@ -220,6 +263,56 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test('Join Step 3 copy button handles clipboard success and failure', async ({ page }) => {
+    await page.clock.install();
+    await mockDataJson(page);
+
+    // 1. Mocked clipboard writeText success -> announces "Copied", clears after ~3s
+    await page.addInitScript(() => {
+      (window as unknown as { __copiedTexts?: string[] }).__copiedTexts = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            (window as unknown as { __copiedTexts: string[] }).__copiedTexts.push(text);
+          },
+        },
+      });
+    });
+
+    await page.goto('/join');
+    const step3 = page.locator('#step-organization');
+    const liveStatus = step3.locator('[role="status"][aria-live="polite"]');
+
+    await step3.getByRole('button', { name: 'Copy GECP-ICPC' }).click();
+    await expect(liveStatus).toHaveText('Copied');
+    const copied = await page.evaluate(
+      () => (window as unknown as { __copiedTexts: string[] }).__copiedTexts,
+    );
+    expect(copied).toEqual(['GECP-ICPC']);
+
+    await page.clock.runFor(3100);
+    await expect(liveStatus).toHaveText('');
+
+    // 2. Clipboard failure -> selects GECP-ICPC text so it can be copied manually
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw new Error('NotAllowedError');
+          },
+        },
+      });
+    });
+
+    await page.goto('/join');
+    await page.locator('#step-organization').getByRole('button', { name: 'Copy GECP-ICPC' }).click();
+    await expect(page.locator('#step-organization [role="status"]')).toContainText('Ctrl+C');
+    const selectedText = await page.evaluate(() => window.getSelection()?.toString() ?? '');
+    expect(selectedText).toBe('GECP-ICPC');
   });
 
   test('Squads page shows verified handles only, sanitizes messages, and fits 390px', async ({
