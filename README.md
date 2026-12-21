@@ -84,3 +84,8 @@ Edit `config/selection.json` to publish organiser decisions shown on `/selection
 - `lateJoiners` — how members who join mid-season are evaluated.
 - `mockCriteria` (optional) — how the 0–15 mock teamwork score is graded; when omitted or empty, `/selection` displays **To be announced**.
 
+### 9. External Codeforces links (`src/lib/links.ts`)
+
+Codeforces URLs used in `/join` (`CODEFORCES_REGISTER_URL`, `CODEFORCES_SOCIAL_SETTINGS_URL`, and `CODEFORCES_ORGANIZATION`) are kept in a single shared module at `src/lib/links.ts`.
+
+
