@@ -40,6 +40,14 @@ function slugifyHeading(heading: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+function parseHeading(rawHeading: string): { id: string; heading: string } {
+  const match = /^(.*?)\s*\{#([a-z0-9-]+)\}\s*$/.exec(rawHeading);
+  if (match) {
+    return { id: match[2], heading: match[1].trim() };
+  }
+  return { id: slugifyHeading(rawHeading), heading: rawHeading };
+}
+
 export function getSelectionDocument(): SelectionDocument {
   const { meta, body } = parseFrontMatter(rawSelectionMd);
   const lines = body.replace(/\r\n/g, '\n').split('\n');
@@ -51,9 +59,10 @@ export function getSelectionDocument(): SelectionDocument {
   for (const line of lines) {
     if (line.startsWith('## ')) {
       if (currentHeading) {
+        const parsed = parseHeading(currentHeading);
         sections.push({
-          id: slugifyHeading(currentHeading),
-          heading: currentHeading,
+          id: parsed.id,
+          heading: parsed.heading,
           body: currentLines.join('\n').trim(),
         });
       }
@@ -65,9 +74,10 @@ export function getSelectionDocument(): SelectionDocument {
   }
 
   if (currentHeading) {
+    const parsed = parseHeading(currentHeading);
     sections.push({
-      id: slugifyHeading(currentHeading),
-      heading: currentHeading,
+      id: parsed.id,
+      heading: parsed.heading,
       body: currentLines.join('\n').trim(),
     });
   }

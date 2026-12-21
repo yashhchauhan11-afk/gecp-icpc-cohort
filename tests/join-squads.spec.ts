@@ -157,6 +157,8 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Open registration form' })).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'See the rules.' })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(orgSettingsLink).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(step3.getByRole('button', { name: 'Copy GECP-ICPC' })).toBeFocused();

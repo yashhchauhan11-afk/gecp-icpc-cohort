@@ -1,6 +1,6 @@
 ---
 title: How selection works
-updatedOn: 2026-12-20
+updatedOn: 2026-12-21
 ---
 
 ## In 30 seconds
@@ -57,6 +57,15 @@ Read full college rules on the [ICPC eligibility page](/icpc/eligibility).
 - Rule changes get a dated note in the changelog below.
 - Nobody sees your data without consent on the [privacy page](/privacy).
 
+## Honest practice and AI {#honest-practice}
+
+- **Allowed:** ask AI to explain a concept after trying yourself. You may ask AI about syntax or translate a problem statement.
+- **Not allowed:** give a problem to AI and submit its solution or algorithm for scored practice. AI help is never allowed during club contests or mock contests.
+- **Why:** Mock contests and the real ICPC have no AI. Your score only helps you if it shows what you can do.
+- **What organisers may do:** ask a member to explain a recent solution in a short talk. They may review or remove points you cannot explain. Organisers may leave a member out of team selection after a fair hearing. The member is told the reason and can answer before any decision. Appeals go through the report form. Reviews are private. We never publish names.
+- Codeforces allows AI for learning outside rated contests. Our scored practice is stricter. Codeforces bans AI-written solution logic in its rated contests.
+- If you are unsure, ask the organisers before you submit.
+
 ## Words we use
 
 - **Quality solve:** a solved Codeforces problem meeting your minimum difficulty rating.
@@ -78,6 +87,10 @@ Create one first. It takes about two minutes. Then fill the form.
 ### Can I use Java or Python?
 
 Yes, Codeforces accepts both languages. For ICPC rounds, follow the team language policy shown above.
+
+### Can I use AI?
+
+You can ask AI about syntax, translations, or concepts after trying first. Never submit AI code or algorithms for scored practice, club rounds, or mocks.
 
 ### What if I miss weeks?
 
@@ -105,4 +118,5 @@ Yes, leaving is always free and simple. Follow the steps on the [privacy page](/
 
 ## Changelog
 
+- **2026-12-21:** Added honest practice and AI rules.
 - **2026-12-20:** Page published.
