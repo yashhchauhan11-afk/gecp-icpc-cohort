@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T21:18:20Z",
+  "generatedAt": "2026-12-21T10:15:35Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-05-30",
@@ -12,6 +12,36 @@
       "year": "3RD YEAR",
       "verified": true,
       "verifiedOn": "2026-12-20",
+      "rating": null,
+      "maxRating": null,
+      "weeks": [
+        {
+          "start": "2026-12-21",
+          "solves": 0,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": []
+        }
+      ],
+      "streakWeeks": 0,
+      "badges": [
+        "Verified",
+        "Founding member"
+      ],
+      "score": {
+        "consistency": 0.0,
+        "contests": 0.0,
+        "growth": 0.0,
+        "mock": 0.0,
+        "total": 0.0
+      }
+    },
+    {
+      "handle": "tirthh24",
+      "name": "Patel Tirth",
+      "year": "3RD YEAR",
+      "verified": true,
+      "verifiedOn": "2026-12-21",
       "rating": null,
       "maxRating": null,
       "weeks": [
