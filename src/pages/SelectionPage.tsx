@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { PageIntro } from '../components/PageIntro';
 import { SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
@@ -23,12 +25,28 @@ function DecisionValue({ value }: { value: string | undefined }) {
 }
 
 export function SelectionPage() {
+  const { hash } = useLocation();
   const doc = getSelectionDocument();
   const example = computeSelectionExample(SCORING_CONFIG);
   const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
   const hasReportUrl = isSafeHttpUrl(reportUrl);
   const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
   const foundingUntil = SEASON_CONFIG.earlyBoard?.foundingBadgeUntil ?? '2027-01-31';
+
+  useEffect(() => {
+    const cleanId = hash.replace(/^#/, '').trim();
+    if (!cleanId) {
+      return;
+    }
+    const sectionEl = document.getElementById(cleanId);
+    const headingEl = document.getElementById(`heading-${cleanId}`);
+    if (sectionEl) {
+      sectionEl.scrollIntoView({ behavior: 'auto' });
+    }
+    if (headingEl) {
+      headingEl.focus({ preventScroll: true });
+    }
+  }, [hash]);
 
   const weights = SCORING_CONFIG.weights;
   const contestsWeight = weights.contests + weights.upsolves;
@@ -93,7 +111,8 @@ export function SelectionPage() {
             >
               <h2
                 id={`heading-${section.id}`}
-                className="font-heading text-xl font-semibold text-[var(--text)]"
+                tabIndex={-1}
+                className="inline-block rounded-[4px] font-heading text-xl font-semibold text-[var(--text)] focus:outline focus:outline-2 focus:outline-[var(--focus)] focus:outline-offset-2"
               >
                 {section.heading}
               </h2>
@@ -258,6 +277,19 @@ export function SelectionPage() {
                       </a>
                     </div>
                   )}
+                </div>
+              )}
+
+              {section.id === 'honest-practice' && hasReportUrl && (
+                <div>
+                  <a
+                    href={reportUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secondary"
+                  >
+                    Ask the organisers or report an appeal
+                  </a>
                 </div>
               )}
 

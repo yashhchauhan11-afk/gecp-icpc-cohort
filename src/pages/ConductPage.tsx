@@ -24,6 +24,16 @@ export function ConductPage() {
             <strong className="font-semibold text-[var(--text)]">No pressure to join:</strong> joining the cohort or forming a squad is voluntary, and anyone can pause or leave at any time.
           </li>
           <li>
+            <strong className="font-semibold text-[var(--text)]">Honest practice:</strong> Do not submit AI-written code or AI algorithms for scored practice or contests. You may ask AI to explain concepts after trying first. Read the{' '}
+            <Link
+              to="/selection#honest-practice"
+              className="text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+            >
+              honest practice rules
+            </Link>
+            .
+          </li>
+          <li>
             <strong className="font-semibold text-[var(--text)]">Report a concern:</strong> if someone experiences harassment, unwanted sharing of private information, or unfair behaviour, report it using the form below or speak directly to the cohort organiser.
           </li>
         </ul>

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import SCORING_CONFIG from '../config/scoring.json' with { type: 'json' };
+import SEASON_CONFIG from '../config/season.json' with { type: 'json' };
 import SELECTION_CONFIG from '../config/selection.json' with { type: 'json' };
 import { computeSelectionExample } from '../src/lib/selectionScore';
 
@@ -115,7 +116,7 @@ test.describe('P7 /selection plain-language guide', () => {
     await page.goto('/selection');
     await expect(page).toHaveTitle('How selection works · GECP ICPC Club');
     await expect(page.getByRole('heading', { level: 1, name: 'How selection works' })).toBeVisible();
-    await expect(page.locator('main')).toContainText('Last updated: 2026-12-20');
+    await expect(page.locator('main')).toContainText('Last updated: 2026-12-21');
 
     const expectedHeadings = [
       'In 30 seconds',
@@ -127,6 +128,7 @@ test.describe('P7 /selection plain-language guide', () => {
       'Mock contests',
       'How teams are chosen in July',
       'Fair play and rules',
+      'Honest practice and AI',
       'Words we use',
       'Questions',
       'Changelog',
@@ -162,8 +164,38 @@ test.describe('P7 /selection plain-language guide', () => {
       SELECTION_CONFIG.languagePolicy,
     );
 
-    // FAQ payment fee rule
+    // Honest practice section and FAQ
+    const honestSection = page.locator('#honest-practice');
+    await expect(honestSection).toBeVisible();
+    await expect(honestSection).toContainText(
+      'Mock contests and the real ICPC have no AI. Your score only helps you if it shows what you can do.',
+    );
+    await expect(honestSection).toContainText(
+      'The member is told the reason and can answer before any decision.',
+    );
+    await expect(honestSection).toContainText('Reviews are private. We never publish names.');
+    await expect(honestSection).toContainText(
+      'Codeforces allows AI for learning outside rated contests. Our scored practice is stricter. Codeforces bans AI-written solution logic in its rated contests.',
+    );
+    await expect(honestSection).toContainText('If you are unsure, ask the organisers before you submit.');
+    await expect(honestSection.locator('a[href*="codeforces.com"]')).toHaveCount(0);
+    const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
+    const honestReportLink = honestSection.getByRole('link', {
+      name: 'Ask the organisers or report an appeal',
+    });
+    if (reportUrl) {
+      await expect(honestReportLink).toHaveAttribute('href', reportUrl);
+      await expect(honestReportLink).toHaveAttribute('rel', 'noopener noreferrer');
+    } else {
+      await expect(honestReportLink).toHaveCount(0);
+    }
+
+    // FAQ payment fee and AI rules
     const questionsSection = page.locator('#questions');
+    await expect(questionsSection).toContainText('Can I use AI?');
+    await expect(questionsSection).toContainText(
+      'You can ask AI about syntax, translations, or concepts after trying first.',
+    );
     await expect(questionsSection).toContainText('Reported in the 2026 season, confirm every year.');
     await expect(questionsSection).toContainText('Rs 1,500');
     await expect(questionsSection).toContainText('Rs 4,500');
@@ -235,6 +267,47 @@ test.describe('P7 /selection plain-language guide', () => {
       );
       expect(contrastRatio(textRgb, bgRgb), `${theme} text on bg`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(mutedRgb, bgRgb), `${theme} muted on bg`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('P13 honest practice hash anchors jump instantly, move focus to heading, fit 360px, and pass contrast', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+
+    // Direct navigation to /selection#honest-practice focuses the heading
+    await page.goto('/selection#honest-practice');
+    const heading = page.locator('#heading-honest-practice');
+    await expect(heading).toHaveText('Honest practice and AI');
+    await expect(heading).toHaveAttribute('tabindex', '-1');
+    await expect(heading).toBeFocused();
+    const outlineStyle = await heading.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(outlineStyle).not.toBe('none');
+
+    // /conduct links to /selection#honest-practice
+    await page.goto('/conduct');
+    await expect(page.locator('main')).toContainText('Honest practice:');
+    await page.locator('main').getByRole('link', { name: 'honest practice rules' }).click();
+    await expect(page).toHaveURL(/\/selection#honest-practice$/);
+    await expect(page.locator('#heading-honest-practice')).toBeFocused();
+
+    // /join Step 2 links to /selection#honest-practice
+    await page.goto('/join');
+    await expect(page.locator('main')).toContainText(
+      'Honest practice: no AI-written solutions. See the rules.',
+    );
+    await page.locator('main').getByRole('link', { name: 'See the rules.' }).click();
+    await expect(page).toHaveURL(/\/selection#honest-practice$/);
+    await expect(page.locator('#heading-honest-practice')).toBeFocused();
+
+    // 360px zero horizontal scroll on /selection, /conduct, /join
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const route of ['/selection#honest-practice', '/conduct', '/join']) {
+      await page.goto(route);
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(hasOverflow, `overflow at 360px on ${route}`).toBe(false);
     }
   });
 });

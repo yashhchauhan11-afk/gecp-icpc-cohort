@@ -189,6 +189,15 @@ export function JoinPage() {
                 </p>
               )}
             </div>
+            <p className="max-w-[75ch] text-xs text-[var(--muted)]">
+              Honest practice: no AI-written solutions.{' '}
+              <Link
+                to="/selection#honest-practice"
+                className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+              >
+                See the rules.
+              </Link>
+            </p>
           </li>
 
           <li id="step-organization" className="space-y-4 border-b border-[var(--line)] pb-5">
