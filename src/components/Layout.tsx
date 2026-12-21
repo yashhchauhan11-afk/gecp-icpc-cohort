@@ -135,7 +135,10 @@ export function Layout() {
 
       <footer className="border-t border-[var(--line)] bg-[var(--bg)] pb-20 md:pb-0">
         <div className="mx-auto flex w-full max-w-[72rem] flex-wrap items-center justify-between gap-4 px-4 py-5 text-sm text-[var(--muted)] sm:px-6">
-          <p>Government Engineering College, Patan — ICPC practice cohort</p>
+          <div className="space-y-0.5">
+            <p>Government Engineering College, Patan — ICPC practice cohort</p>
+            <p>Student-run club. Not an official GTU website.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-5">
             {configuredSeason === 'winter' && (
               <button

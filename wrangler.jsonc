@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "cp",
+  "name": "icpc",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",

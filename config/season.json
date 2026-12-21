@@ -2,7 +2,7 @@
   "start": "2026-12-21",
   "end": "2027-05-30",
   "timezone": "Asia/Kolkata",
-  "siteUrl": "https://cp.yashh7.workers.dev",
+  "siteUrl": "https://icpc.gecp-gtu.workers.dev",
   "repoPublic": true,
   "seasonal": {
     "name": "winter",

@@ -175,7 +175,7 @@ export function JoinPage() {
                   type="text"
                   value={handleInput}
                   onChange={(e) => setHandleInput(e.target.value)}
-                  placeholder="e.g. YASHH7"
+                  placeholder="e.g. your_username"
                   className="w-full rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)]"
                 />
               </div>
@@ -192,7 +192,7 @@ export function JoinPage() {
                 {statusQuery.kind === 'empty' && (
                   <p className="text-[var(--muted)]">
                     Type your Codeforces username above (for example,{' '}
-                    <code className="text-[var(--text)]">YASHH7</code>) to check your status.
+                    <code className="text-[var(--text)]">your_username</code>) to check your status.
                   </p>
                 )}
 

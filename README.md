@@ -1,8 +1,8 @@
-# cp
+# icpc
 
 GECP ICPC 2027-28 competitive programming cohort tracker.
 
-Live site: https://cp.yashh7.workers.dev
+Live site: https://icpc.gecp-gtu.workers.dev
 
 ## Local development and checks
 
