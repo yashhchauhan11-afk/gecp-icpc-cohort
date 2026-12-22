@@ -164,7 +164,7 @@ class CodeforcesClient:
                 h = str(user.get("handle", "")).strip().lower()
                 if h:
                     users[h] = user
-                    logger.info("user.info handle=%s organization=%r", h, str(user.get("organization") or "").strip())
+                    logger.info("user.info handle=%s received", h)
             for handle in handles:
                 key = handle.strip().lower()
                 if key not in users:
@@ -184,7 +184,7 @@ class CodeforcesClient:
                         if h:
                             users[h] = user
                             returned_any = True
-                            logger.info("user.info handle=%s organization=%r", h, str(user.get("organization") or "").strip())
+                            logger.info("user.info handle=%s received", h)
                     if not returned_any:
                         invalid.add(key)
                         logger.warning("Handle %s: invalid (empty user.info response)", key)
@@ -774,7 +774,7 @@ def sync_data(
             verified_on = today_ist.isoformat()
         else:
             # Unverified handles are never shown.
-            logger.info("Result handle=%s status=unverified organization=%r", handle, org)
+            logger.info("Result handle=%s status=unverified", handle)
             continue
 
         try:
@@ -803,6 +803,19 @@ def sync_data(
             mock_scores=mock_scores,
             scoring=scoring_cfg,
             as_of=today_ist,
+        )
+
+        sub_stats = metrics["submissionStats"]
+        logger.info(
+            "Member stats handle=%s accepted=%d counted=%d skipped_unrated=%d skipped_below_floor=%d skipped_outside_week=%d first_tracked_week=%s last_tracked_week=%s",
+            handle,
+            sub_stats["accepted"],
+            sub_stats["counted"],
+            sub_stats["skippedUnrated"],
+            sub_stats["skippedBelowFloor"],
+            sub_stats["skippedOutsideWeek"],
+            sub_stats["firstTrackedWeek"],
+            sub_stats["lastTrackedWeek"],
         )
 
         badges = list(metrics["badges"])

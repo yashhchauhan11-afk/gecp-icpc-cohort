@@ -176,4 +176,128 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('Profile explains skipped unrated/below-floor solves, handles missing fields, and skipped-only weeks leave scores untouched', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    await page.clock.install({ time: new Date('2027-01-20T16:00:00Z') });
+
+    const baselineMember = {
+      handle: 'skip_tester',
+      name: 'Kiran Rao',
+      year: '2nd Year',
+      verified: true,
+      verifiedOn: '2026-12-18',
+      rating: 1300,
+      maxRating: 1320,
+      weeks: [
+        {
+          start: '2027-01-04',
+          solves: 5,
+          contests: 0,
+          upsolves: 0,
+          balloons: [2, 2, 3, 3, 4],
+        },
+      ],
+      streakWeeks: 1,
+      badges: ['Verified'],
+      score: {
+        consistency: 10,
+        contests: 0,
+        growth: 0,
+        mock: 5,
+        total: 15,
+      },
+    };
+
+    // 1) Missing skippedUnrated / skippedBelowFloor fields are treated as 0 (no notice shown).
+    await mockDataJson(page, {
+      ...SAMPLE_DATA,
+      members: [baselineMember],
+    });
+    await page.goto('/u/skip_tester');
+    await expect(page.getByRole('heading', { level: 1, name: 'Kiran Rao' })).toBeVisible();
+    await expect(page.getByLabel('Accepted problems not counted')).toHaveCount(0);
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('1 week');
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('15.0 / 100');
+    await expect(page.getByRole('listitem', { name: 'Week of 2027-01-11: 0 quality solves' })).toBeVisible();
+
+    // 2) Adding a skipped-only week with both skippedUnrated=2 and skippedBelowFloor=3 shows both lines & link.
+    await mockDataJson(page, {
+      ...SAMPLE_DATA,
+      members: [
+        {
+          ...baselineMember,
+          weeks: [
+            ...baselineMember.weeks,
+            {
+              start: '2027-01-11',
+              solves: 0,
+              contests: 0,
+              upsolves: 0,
+              balloons: [],
+              skippedUnrated: 2,
+              skippedBelowFloor: 3,
+            },
+          ],
+        },
+      ],
+    });
+    await page.reload();
+    const notice = page.getByLabel('Accepted problems not counted');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(
+      '2 accepted problems have no Codeforces rating yet. They count automatically when a rating appears.',
+    );
+    await expect(notice).toContainText(
+      '3 accepted problems are below the quality level for your rating. They do not count.',
+    );
+    // Heatmap, streak, and season score remain unchanged for the skipped-only week.
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('1 week');
+    await expect(page.getByLabel('Rating and streak summary')).toContainText('15.0 / 100');
+    await expect(page.getByRole('listitem', { name: 'Week of 2027-01-11: 0 quality solves' })).toBeVisible();
+
+    const whatCountsLink = notice.getByRole('link', { name: 'See what counts' });
+    await expect(whatCountsLink).toHaveAttribute('href', '/selection#what-counts');
+    await whatCountsLink.click();
+    await expect(page).toHaveURL(/\/selection#what-counts$/);
+    await expect(page.locator('#heading-what-counts')).toBeFocused();
+
+    // 3) Only unrated > 0 hides below-floor line; only below-floor > 0 hides unrated line.
+    await mockDataJson(page, {
+      ...SAMPLE_DATA,
+      members: [
+        {
+          ...baselineMember,
+          weeks: [
+            {
+              start: '2027-01-04',
+              solves: 5,
+              contests: 0,
+              upsolves: 0,
+              balloons: [2, 2, 3, 3, 4],
+              skippedUnrated: 1,
+              skippedBelowFloor: 0,
+            },
+          ],
+        },
+      ],
+    });
+    await page.goto('/u/skip_tester');
+    await expect(page.getByLabel('Accepted problems not counted')).toContainText(
+      '1 accepted problems have no Codeforces rating yet. They count automatically when a rating appears.',
+    );
+    await expect(page.getByLabel('Accepted problems not counted')).not.toContainText(
+      'below the quality level',
+    );
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

@@ -898,7 +898,15 @@ def test_unrated_member_with_zero_submissions_is_verified_and_included(
         "total": 0.0,
     }
     assert member["weeks"] == [
-        {"start": "2026-12-14", "solves": 0, "contests": 0, "upsolves": 0, "balloons": []}
+        {
+            "start": "2026-12-14",
+            "solves": 0,
+            "contests": 0,
+            "upsolves": 0,
+            "balloons": [],
+            "skippedUnrated": 0,
+            "skippedBelowFloor": 0,
+        }
     ]
     assert "status=verified" in caplog.text
 
@@ -958,10 +966,24 @@ def test_fixtures_sync_member_keys_match_data_sample_schema(
 
     assert len(generated["members"]) > 0
     expected_keys = set(sample["members"][0].keys())
+    expected_week_keys = {
+        "start",
+        "solves",
+        "contests",
+        "upsolves",
+        "balloons",
+        "skippedUnrated",
+        "skippedBelowFloor",
+    }
     for sample_member in sample["members"]:
         assert set(sample_member.keys()) == expected_keys
+        for week in sample_member["weeks"]:
+            assert set(week.keys()) == expected_week_keys
     for generated_member in generated["members"]:
         assert set(generated_member.keys()) == expected_keys
+        assert len(generated_member["weeks"]) > 0
+        for week in generated_member["weeks"]:
+            assert set(week.keys()) == expected_week_keys
 
 
 def _write_season_early_board(tmp_path: Path, count: int, until: str) -> None:
@@ -1139,3 +1161,125 @@ def test_founding_badge_count_cap_and_ordering_within_one_run(tmp_path: Path) ->
     assert "Founding member" in by_handle_alpha["alice_cp"]["badges"]
     assert "Founding member" in by_handle_alpha["bob_cp"]["badges"]
     assert "Founding member" not in by_handle_alpha["carol_cp"]["badges"]
+
+
+def test_skipped_solves_counts_and_skipped_only_week_does_not_change_scores_or_streaks() -> None:
+    s_start = date(2027, 1, 1)
+    s_end = date(2027, 6, 30)
+    as_of = date(2027, 1, 20)
+
+    # Week 2027-01-04 active (5 solves), week 2027-01-11 skipped-only, week 2027-01-18 active (5 solves).
+    quality_subs = [
+        make_sub(i + 1, 6001, f"A{i}", 1200, ts_ist(2027, 1, 5, 10, i))
+        for i in range(5)
+    ] + [
+        make_sub(20 + i, 6003, f"C{i}", 1200, ts_ist(2027, 1, 19, 10, i))
+        for i in range(5)
+    ]
+    skipped_subs = [
+        # Two unique unrated problems + duplicate AC on U0 in week 2027-01-11
+        make_sub(101, 6002, "U0", None, ts_ist(2027, 1, 12, 10, 0)),
+        make_sub(102, 6002, "U0", None, ts_ist(2027, 1, 12, 11, 0)),
+        make_sub(103, 6002, "U1", None, ts_ist(2027, 1, 13, 10, 0)),
+        # Three unique below-floor problems (floor for 1300 is 1100) + WA that must be ignored
+        make_sub(104, 6002, "B0", 800, ts_ist(2027, 1, 14, 10, 0)),
+        make_sub(105, 6002, "B1", 900, ts_ist(2027, 1, 15, 10, 0)),
+        make_sub(106, 6002, "B2", 1000, ts_ist(2027, 1, 16, 10, 0)),
+        make_sub(107, 6002, "B3", 900, ts_ist(2027, 1, 16, 12, 0), verdict="WRONG_ANSWER"),
+    ]
+
+    baseline = compute_member_metrics(
+        handle="skip_tester",
+        member_rating=1300,
+        submissions=quality_subs,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={"skip_tester": 5.0},
+        scoring=SCORING_CFG,
+        as_of=as_of,
+    )
+    with_skipped = compute_member_metrics(
+        handle="skip_tester",
+        member_rating=1300,
+        submissions=quality_subs + skipped_subs,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={"skip_tester": 5.0},
+        scoring=SCORING_CFG,
+        as_of=as_of,
+    )
+
+    assert len(counted_season_weeks(s_start, s_end, set(), as_of)) == 4
+    assert with_skipped["streakWeeks"] == baseline["streakWeeks"] == 1
+    assert with_skipped["score"] == baseline["score"]
+    assert with_skipped["badges"] == baseline["badges"]
+
+    jan11 = next(w for w in with_skipped["weeks"] if w["start"] == "2027-01-11")
+    assert jan11 == {
+        "start": "2027-01-11",
+        "solves": 0,
+        "contests": 0,
+        "upsolves": 0,
+        "balloons": [],
+        "skippedUnrated": 2,
+        "skippedBelowFloor": 3,
+    }
+
+
+def test_per_member_sync_log_and_no_unverified_org_or_pii(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+
+    csv_text = (
+        "name,year,handle,consent\n"
+        "Secret Verified Name,2nd Year,ver_user,yes\n"
+        "Secret Unverified Name,3rd Year,unver_user,yes\n"
+    )
+    # as_of=2027-01-20, season_start=2026-12-21, season_end=2027-05-30, recent_before=4 -> first 2026-11-23, last 2027-05-24.
+    subs = [
+        make_sub(1, 7001, "A", 1200, ts_ist(2027, 1, 18, 12, 0)),   # counted (rating 1200 >= floor 1100)
+        make_sub(2, 7001, "B", None, ts_ist(2027, 1, 18, 13, 0)),   # skipped unrated
+        make_sub(3, 7001, "C", 900, ts_ist(2027, 1, 18, 14, 0)),    # skipped below floor
+        make_sub(4, 7001, "D", 1400, ts_ist(2027, 1, 18, 15, 0), verdict="WRONG_ANSWER"),  # not accepted
+        make_sub(5, 7000, "X", 1400, ts_ist(2026, 11, 20, 12, 0)),  # outside week (before 2026-11-23)
+        make_sub(6, 7099, "Y", 1400, ts_ist(2027, 7, 10, 12, 0)),   # outside week (after 2027-05-24)
+    ]
+
+    client = _StubCodeforcesClient(
+        users_info={
+            "ver_user": {"handle": "ver_user", "organization": "GECP-ICPC", "rating": 1300},
+            "unver_user": {"handle": "unver_user", "organization": "PrivateOrgXYZ", "rating": 1200},
+        },
+        statuses={"ver_user": subs},
+        ratings={"ver_user": []},
+    )
+
+    with caplog.at_level("INFO", logger="gecp.sync"):
+        payload = sync_data(
+            root_dir=tmp_path,
+            client=client,
+            as_of=date(2027, 1, 20),
+            env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+            http_get=_make_csv_get(csv_text),
+        )
+
+    assert [m["handle"] for m in payload["members"]] == ["ver_user"]
+    assert (
+        "Member stats handle=ver_user accepted=5 counted=1 skipped_unrated=1 "
+        "skipped_below_floor=1 skipped_outside_week=2 "
+        "first_tracked_week=2026-11-23 last_tracked_week=2027-05-24"
+    ) in caplog.text
+    assert "Member stats handle=unver_user" not in caplog.text
+    assert "Result handle=unver_user status=unverified" in caplog.text
+    assert "PrivateOrgXYZ" not in caplog.text
+    assert "Secret Verified Name" not in caplog.text
+    assert "Secret Unverified Name" not in caplog.text
+    assert "2nd Year" not in caplog.text
+    assert "3rd Year" not in caplog.text

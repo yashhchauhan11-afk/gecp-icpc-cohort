@@ -214,8 +214,55 @@ def compute_member_metrics(
     active_min_contests = int(scoring.get("activeWeekMinRatedContests", 1))
     participated = _participated_contest_ids(submissions, rating_history)
 
-    # All quality solves in the fetched window (covers recent weeks + season).
-    all_quality_solves = _deduplicated_quality_solves(submissions, floor)
+    recent_before = int(scoring.get("recentWeeksBeforeSeason", 4))
+    cutoff_ts = submission_cutoff_ts(season_start, as_of, recent_before)
+    first_tracked_week = week_start_for_date(epoch_to_ist_date(cutoff_ts))
+    current_week = week_start_for_date(as_of)
+    last_tracked_week = max(current_week, week_start_for_date(season_end))
+
+    ordered_subs = sorted(
+        submissions,
+        key=lambda s: (int(s.get("creationTimeSeconds", 0)), int(s.get("id", 0))),
+    )
+    accepted_seen = 0
+    skipped_outside_week = 0
+    tracked_subs: list[dict[str, Any]] = []
+    for sub in ordered_subs:
+        if sub.get("verdict") != "OK":
+            continue
+        accepted_seen += 1
+        sub_week = week_start_for_date(epoch_to_ist_date(int(sub.get("creationTimeSeconds", 0))))
+        if sub_week < first_tracked_week or sub_week > last_tracked_week:
+            skipped_outside_week += 1
+            continue
+        tracked_subs.append(sub)
+
+    # All quality solves in the tracked window (covers recent weeks + season).
+    all_quality_solves = _deduplicated_quality_solves(tracked_subs, floor)
+
+    skipped_unrated_by_week: dict[date, int] = {}
+    skipped_below_floor_by_week: dict[date, int] = {}
+    seen_unrated: set[tuple[Any, ...]] = set()
+    seen_below_floor: set[tuple[Any, ...]] = set()
+    for sub in tracked_subs:
+        problem = sub.get("problem") or {}
+        rating = problem.get("rating")
+        if rating is not None and int(rating) >= floor:
+            continue
+        key = problem_key(problem)
+        if key is None:
+            continue
+        w = week_start_for_date(epoch_to_ist_date(int(sub["creationTimeSeconds"])))
+        if rating is None:
+            if key in seen_unrated:
+                continue
+            seen_unrated.add(key)
+            skipped_unrated_by_week[w] = skipped_unrated_by_week.get(w, 0) + 1
+        else:
+            if key in seen_below_floor:
+                continue
+            seen_below_floor.add(key)
+            skipped_below_floor_by_week[w] = skipped_below_floor_by_week.get(w, 0) + 1
 
     solves_by_week: dict[date, list[dict[str, Any]]] = {}
     for sub in all_quality_solves:
@@ -231,8 +278,13 @@ def compute_member_metrics(
         contests_by_week[w] = contests_by_week.get(w, 0) + 1
 
     # Build weekly summary entries for all recent + season weeks with activity (plus current week).
-    current_week = week_start_for_date(as_of)
-    all_week_keys = set(solves_by_week.keys()) | set(contests_by_week.keys()) | {current_week}
+    all_week_keys = (
+        set(solves_by_week.keys())
+        | set(contests_by_week.keys())
+        | set(skipped_unrated_by_week.keys())
+        | set(skipped_below_floor_by_week.keys())
+        | {current_week}
+    )
 
     weeks_out: list[dict[str, Any]] = []
     week_stats: dict[date, dict[str, Any]] = {}
@@ -247,15 +299,25 @@ def compute_member_metrics(
             for s in counted_solves
         ]
         contests = contests_by_week.get(w, 0)
+        skipped_unrated = skipped_unrated_by_week.get(w, 0)
+        skipped_below_floor = skipped_below_floor_by_week.get(w, 0)
         stats = {
             "start": w.isoformat(),
             "solves": len(counted_solves),
             "contests": contests,
             "upsolves": upsolves,
             "balloons": balloons,
+            "skippedUnrated": skipped_unrated,
+            "skippedBelowFloor": skipped_below_floor,
         }
         week_stats[w] = stats
-        if stats["solves"] > 0 or stats["contests"] > 0 or w == current_week:
+        if (
+            stats["solves"] > 0
+            or stats["contests"] > 0
+            or skipped_unrated > 0
+            or skipped_below_floor > 0
+            or w == current_week
+        ):
             weeks_out.append(stats)
 
     # Streak across recent/season weeks (skipping exam weeks; current week counts if already active).
@@ -394,5 +456,14 @@ def compute_member_metrics(
             "growth": growth_score,
             "mock": mock_score,
             "total": total_score,
+        },
+        "submissionStats": {
+            "accepted": accepted_seen,
+            "counted": sum(w["solves"] for w in weeks_out),
+            "skippedUnrated": sum(w["skippedUnrated"] for w in weeks_out),
+            "skippedBelowFloor": sum(w["skippedBelowFloor"] for w in weeks_out),
+            "skippedOutsideWeek": skipped_outside_week,
+            "firstTrackedWeek": first_tracked_week.isoformat(),
+            "lastTrackedWeek": last_tracked_week.isoformat(),
         },
     }
