@@ -46,7 +46,7 @@ jobs:
             python scripts/sync.py
           fi
 
-      - name: Commit public/data.json if content changed
+      - name: Commit data and club rounds registry if changed
         run: |
           python - <<'EOF'
           import json
@@ -58,31 +58,56 @@ jobs:
           new_data = json.loads(new_path.read_text(encoding="utf-8"))
           new_data.pop("generatedAt", None)
 
-          head = subprocess.run(
+          head_data = subprocess.run(
               ["git", "show", "HEAD:public/data.json"],
               capture_output=True,
               text=True,
           )
-          changed = True
-          if head.returncode == 0 and head.stdout.strip():
-              old_data = json.loads(head.stdout)
+          data_changed = True
+          if head_data.returncode == 0 and head_data.stdout.strip():
+              old_data = json.loads(head_data.stdout)
               old_data.pop("generatedAt", None)
-              changed = old_data != new_data
+              data_changed = old_data != new_data
 
+          seen_path = Path("config/club-rounds-seen.json")
+          seen_changed = False
+          if seen_path.exists():
+              new_seen = json.loads(seen_path.read_text(encoding="utf-8"))
+              head_seen = subprocess.run(
+                  ["git", "show", "HEAD:config/club-rounds-seen.json"],
+                  capture_output=True,
+                  text=True,
+              )
+              if head_seen.returncode == 0 and head_seen.stdout.strip():
+                  old_seen = json.loads(head_seen.stdout)
+                  seen_changed = old_seen != new_seen
+              else:
+                  seen_changed = True
+
+          changed = data_changed or seen_changed
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"changed={'true' if changed else 'false'}\n")
+              fh.write(f"data_changed={'true' if data_changed else 'false'}\n")
+              fh.write(f"seen_changed={'true' if seen_changed else 'false'}\n")
           EOF
         id: diff
 
-      - name: Push updated data.json
+      - name: Push updated data and registry
         if: steps.diff.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data.json
+          if [ "${{ steps.diff.outputs.data_changed }}" = "true" ]; then
+            git add public/data.json
+          else
+            git checkout -- public/data.json || true
+          fi
+          if [ "${{ steps.diff.outputs.seen_changed }}" = "true" ]; then
+            git add config/club-rounds-seen.json
+          fi
           git commit -m "chore: sync cohort data"
           git push
 
-      - name: Restore unchanged data.json
+      - name: Restore unchanged files
         if: steps.diff.outputs.changed != 'true'
-        run: git checkout -- public/data.json || true
+        run: git checkout -- public/data.json config/club-rounds-seen.json || true

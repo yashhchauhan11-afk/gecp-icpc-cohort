@@ -14,7 +14,7 @@ import re
 import sys
 import time
 from typing import Any, Callable, Mapping
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import requests
 
@@ -642,6 +642,147 @@ def load_mock_scores(path: Path) -> dict[str, float]:
     return {str(k).strip().lower(): float(v) for k, v in raw.items()}
 
 
+_CF_CONTEST_PATH_RE = re.compile(r"^/contest/(\d+)(?:/.*)?$")
+
+
+def extract_cf_contest_id(url: Any) -> int | None:
+    """Return the numeric contest ID from https://codeforces.com/contest/<id>, else None."""
+    raw = str(url or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https" or parsed.username is not None or parsed.password is not None:
+        return None
+    host = (parsed.hostname or "").lower()
+    if host not in {"codeforces.com", "www.codeforces.com"}:
+        return None
+    match = _CF_CONTEST_PATH_RE.match(parsed.path or "")
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def _valid_week_start_str(value: Any) -> str:
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return ""
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return ""
+    return text
+
+
+def load_club_rounds_seen(path: Path) -> list[dict[str, Any]]:
+    """Load the append-only club-rounds registry from config/club-rounds-seen.json."""
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.error("config/club-rounds-seen.json is invalid JSON (%s); keeping existing data.json.", exc)
+        raise SyncAbortError("config/club-rounds-seen.json is invalid JSON.") from exc
+    if not isinstance(raw, list):
+        logger.error("config/club-rounds-seen.json has invalid shape (expected list); keeping existing data.json.")
+        raise SyncAbortError("config/club-rounds-seen.json has invalid shape.")
+    entries: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict) or item.get("id") is None or isinstance(item.get("id"), bool):
+            logger.error("config/club-rounds-seen.json contains an invalid entry; keeping existing data.json.")
+            raise SyncAbortError("config/club-rounds-seen.json contains an invalid entry.")
+        try:
+            cid = int(item["id"])
+        except (TypeError, ValueError) as exc:
+            logger.error("config/club-rounds-seen.json contains a non-numeric id; keeping existing data.json.")
+            raise SyncAbortError("config/club-rounds-seen.json contains an invalid id.") from exc
+        entries.append({"id": cid, "weekStart": _valid_week_start_str(item.get("weekStart"))})
+    return entries
+
+
+def load_contests_club_rounds(path: Path, *, seen_nonempty: bool) -> list[dict[str, Any]]:
+    """Load club round entries from public/contests.json, aborting on invalid JSON or wrong shape."""
+    if not path.exists():
+        if seen_nonempty:
+            logger.error(
+                "public/contests.json is missing while config/club-rounds-seen.json has entries; keeping existing data.json."
+            )
+            raise SyncAbortError("public/contests.json is missing.")
+        return []
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.error("public/contests.json is invalid JSON (%s); keeping existing data.json.", exc)
+        raise SyncAbortError("public/contests.json is invalid JSON.") from exc
+
+    if not isinstance(raw, dict) or ("thisWeek" not in raw and "pastContests" not in raw):
+        logger.error("public/contests.json has invalid shape; keeping existing data.json.")
+        raise SyncAbortError("public/contests.json has invalid shape.")
+
+    this_week = raw.get("thisWeek")
+    if this_week is not None and not isinstance(this_week, dict):
+        logger.error("public/contests.json has invalid thisWeek shape; keeping existing data.json.")
+        raise SyncAbortError("public/contests.json has invalid thisWeek shape.")
+
+    past_contests = raw.get("pastContests")
+    if past_contests is not None and (
+        not isinstance(past_contests, list) or not all(isinstance(item, dict) for item in past_contests)
+    ):
+        logger.error("public/contests.json has invalid pastContests shape; keeping existing data.json.")
+        raise SyncAbortError("public/contests.json has invalid pastContests shape.")
+
+    candidates: list[dict[str, Any]] = []
+    if isinstance(this_week, dict):
+        candidates.append(this_week)
+    if isinstance(past_contests, list):
+        candidates.extend(past_contests)
+
+    rounds: list[dict[str, Any]] = []
+    for entry in candidates:
+        url_val = entry.get("url") if entry.get("url") is not None else entry.get("contestUrl")
+        cid = extract_cf_contest_id(url_val)
+        if cid is None:
+            continue
+        rounds.append({"id": cid, "weekStart": _valid_week_start_str(entry.get("weekStart"))})
+    return rounds
+
+
+def merge_club_rounds(
+    seen_entries: list[dict[str, Any]],
+    contests_entries: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return append-only union of valid dated entries, updating matching IDs in place."""
+    merged: list[dict[str, Any]] = []
+    index_by_id: dict[int, int] = {}
+
+    for entry in seen_entries:
+        cid = entry["id"]
+        ws = entry["weekStart"]
+        if not ws:
+            continue
+        if cid in index_by_id:
+            merged[index_by_id[cid]] = {"id": cid, "weekStart": ws}
+        else:
+            index_by_id[cid] = len(merged)
+            merged.append({"id": cid, "weekStart": ws})
+
+    for entry in contests_entries:
+        cid = entry["id"]
+        ws = entry["weekStart"]
+        if not ws:
+            continue
+        if cid in index_by_id:
+            merged[index_by_id[cid]]["weekStart"] = ws
+        else:
+            index_by_id[cid] = len(merged)
+            merged.append({"id": cid, "weekStart": ws})
+
+    return merged
+
+
 def sync_data(
     *,
     root_dir: Path = ROOT_DIR,
@@ -660,6 +801,17 @@ def sync_data(
     exam_weeks = load_exam_weeks(config_dir / "exam-weeks.json")
     mock_scores = load_mock_scores(config_dir / "mock.json")
     header_aliases = load_csv_headers(config_dir / "csv-headers.json")
+    seen_club_rounds_path = config_dir / "club-rounds-seen.json"
+    seen_club_rounds = load_club_rounds_seen(seen_club_rounds_path)
+    contests_club_rounds = load_contests_club_rounds(
+        root_dir / "public" / "contests.json",
+        seen_nonempty=bool(seen_club_rounds),
+    )
+    club_rounds = merge_club_rounds(seen_club_rounds, contests_club_rounds)
+    merged_ids = {e["id"] for e in club_rounds}
+    club_rounds_for_metrics = list(club_rounds) + [
+        e for e in contests_club_rounds if not e["weekStart"] and e["id"] not in merged_ids
+    ]
 
     current_utc = now_utc or datetime.now(timezone.utc)
     today_ist = as_of or current_utc.astimezone(IST).date()
@@ -693,6 +845,8 @@ def sync_data(
                 len(prev_members),
             )
             raise SyncAbortError("MEMBERS_CSV_URL is empty while existing members are present.")
+        if club_rounds != seen_club_rounds:
+            write_data_json(club_rounds, seen_club_rounds_path)
         return {
             "generatedAt": current_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "season": {
@@ -803,6 +957,7 @@ def sync_data(
             mock_scores=mock_scores,
             scoring=scoring_cfg,
             as_of=today_ist,
+            club_rounds=club_rounds_for_metrics,
         )
 
         sub_stats = metrics["submissionStats"]
@@ -880,6 +1035,9 @@ def sync_data(
             continue
         squads_out.append({**squad, "handles": verified_squad_handles})
 
+    if club_rounds != seen_club_rounds:
+        write_data_json(club_rounds, seen_club_rounds_path)
+
     failed_handles = sorted(set(failed_handles))
     return {
         "generatedAt": current_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -897,8 +1055,8 @@ def sync_data(
     }
 
 
-def write_data_json(payload: dict[str, Any], output_path: Path) -> None:
-    """Write formatted public/data.json."""
+def write_data_json(payload: Any, output_path: Path) -> None:
+    """Write formatted JSON output."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 

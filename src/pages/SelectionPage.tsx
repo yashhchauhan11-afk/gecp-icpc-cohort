@@ -61,7 +61,8 @@ export function SelectionPage() {
       label: 'Contests and upsolves',
       maxPoints: contestsWeight,
       color: 'var(--balloon-3)',
-      description: 'Rated Codeforces rounds played plus missed contest problems solved later.',
+      description:
+        'A contest played is a rated Codeforces round or the weekly club round. Played means you made at least one submission in the round during its week.',
     },
     {
       label: 'Difficulty growth',

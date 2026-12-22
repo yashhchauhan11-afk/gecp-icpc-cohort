@@ -31,6 +31,7 @@ Owner: Yash Chauhan.
 ```
 config/season.json        season dates (IST), weekly contest day/time/link, sheet CSV URLs
 config/scoring.json       all scoring constants (single source of truth)
+config/club-rounds-seen.json append-only list of seen club rounds { id, weekStart }
 config/selection.json     organiser selection rules and optional mockCriteria (empty = TBA)
 config/exam-weeks.json    weeks excluded from the consistency denominator
 config/mock.json          manual mock-contest chemistry scores 0-15 per handle
@@ -64,12 +65,13 @@ Member sets their Codeforces profile Organization field to `GECP-ICPC`. Sync rea
 - "This week" league and balloons work for any recent week, including before 2027-01-01. Only the Season score uses season dates.
 - Weeks are Monday to Sunday, IST. Season: 2027-01-01 to 2027-06-30.
 - Quality solve: unique problem, verdict OK, problem rating >= max(800, member current rating minus 200). Unrated problems are ignored. Count at most 10 quality solves per week.
-- Active week: >= 5 quality solves, or one rated contest that week. Weeks in `exam-weeks.json` are removed from the denominator.
+- Contest played: a rated Codeforces round or the weekly club round (at least one `VIRTUAL` or `CONTESTANT` submission from that round's `weekStart` Monday through the following Wednesday, capped at one club round per IST week).
+- Active week: >= 5 quality solves, or one contest played that week. Weeks in `exam-weeks.json` are removed from the denominator.
 - Consistency (40) = 40 x activeWeeks / countedWeeks.
-- Contests and upsolves (25) = 15 x min(1, ratedContests / 10) + 10 x min(1, upsolves / 20). An upsolve is a quality solve with participantType PRACTICE on a problem from a contest the member took part in.
+- Contests and upsolves (25) = 15 x min(1, contestsPlayed / 10) + 10 x min(1, upsolves / 20). A contest played is a rated Codeforces round or the weekly club round. An upsolve is a quality solve with participantType PRACTICE on a problem from any contest the member played, rated or club.
 - Difficulty growth (20) = 20 x clamp((median rating of quality solves in the latest 4 weeks minus median in the first 4 weeks) / 400, 0, 1). Needs at least 8 solves on each side, otherwise 0.
 - Mock chemistry (15) = value from `config/mock.json`.
-- Weekly league points = min(solves, 10) + 5 per rated contest + 2 per upsolve.
+- Weekly league points = min(solves, 10) + 5 per contest played + 2 per upsolve.
 Scoring must be pure functions with pytest coverage.
 
 ## Design brief
