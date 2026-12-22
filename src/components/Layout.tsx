@@ -8,6 +8,7 @@ import {
   hasSavedThemePreference,
   type Theme,
 } from '../lib/theme';
+import { useBalloonTipHidden } from '../lib/balloonTip';
 import {
   getConfiguredSeasonName,
   setSeasonalHidden,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [seasonalActive, setSeasonalActive] = useState<string | null>(() => syncSeasonalAttribute());
+  const [balloonTipHidden, setBalloonTipHidden] = useBalloonTipHidden();
   const configuredSeason = getConfiguredSeasonName();
 
   useEffect(() => {
@@ -140,6 +142,15 @@ export function Layout() {
             <p>Student-run club. Not an official GTU website.</p>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            {balloonTipHidden && (
+              <button
+                type="button"
+                onClick={() => setBalloonTipHidden(false)}
+                className="cursor-pointer hover:text-[var(--text)]"
+              >
+                Show balloon tip
+              </button>
+            )}
             {configuredSeason === 'winter' && (
               <button
                 type="button"

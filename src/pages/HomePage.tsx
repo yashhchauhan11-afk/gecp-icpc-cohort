@@ -4,7 +4,9 @@ import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
 import { ExampleBoardPanel } from '../components/ExampleBoardPanel';
+import { GetBalloonsPanel } from '../components/GetBalloonsPanel';
 import { PageIntro } from '../components/PageIntro';
+import { useBalloonTipHidden } from '../lib/balloonTip';
 import {
   getMemberWeek,
   getNewestMembers,
@@ -26,6 +28,7 @@ function padTwo(value: number): string {
 export function HomePage() {
   const { data, loading, error, retry } = useCohortData();
   const [now, setNow] = useState<Date>(() => new Date());
+  const [balloonTipHidden, setBalloonTipHidden] = useBalloonTipHidden();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -125,6 +128,10 @@ export function HomePage() {
             </div>
           </div>
         </section>
+      )}
+
+      {!balloonTipHidden && (
+        <GetBalloonsPanel onHide={() => setBalloonTipHidden(true)} />
       )}
 
       <section
