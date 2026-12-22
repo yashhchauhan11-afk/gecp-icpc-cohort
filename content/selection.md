@@ -1,6 +1,6 @@
 ---
 title: How selection works
-updatedOn: 2026-12-21
+updatedOn: 2026-12-22
 ---
 
 ## In 30 seconds
@@ -28,12 +28,14 @@ Follow these main dates for weekly practice, team selection, and contest rounds.
 
 ## How your score is built
 
-Your season score combines four parts out of 100 points.
+Your season score combines four parts out of 100 points. A contest played is a rated Codeforces round or the weekly club round. Played means you made at least one submission in the round during its week.
 
 ## What counts
 
 - Submissions count only from Codeforces right now.
 - Your handle must stay verified in your Codeforces Organization field.
+- A contest played is a rated Codeforces round or the weekly club round.
+- Played means you made at least one submission in the round during its week.
 - Exam weeks in the club calendar do not lower your consistency score.
 
 ## Mock contests
@@ -118,5 +120,6 @@ Yes, leaving is always free and simple. Follow the steps on the [privacy page](/
 
 ## Changelog
 
+- **2026-12-22:** Scores may increase at the next update because club rounds now count.
 - **2026-12-21:** Added honest practice and AI rules.
 - **2026-12-20:** Page published.

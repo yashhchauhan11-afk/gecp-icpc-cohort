@@ -1,4 +1,5 @@
 {
+  "_note": "A contest played is a rated Codeforces round or the weekly club round.",
   "minProblemRating": 800,
   "ratingFloorOffset": 200,
   "maxQualitySolvesPerWeek": 10,

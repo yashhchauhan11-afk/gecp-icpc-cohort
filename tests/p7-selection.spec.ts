@@ -116,7 +116,19 @@ test.describe('P7 /selection plain-language guide', () => {
     await page.goto('/selection');
     await expect(page).toHaveTitle('How selection works · GECP ICPC Club');
     await expect(page.getByRole('heading', { level: 1, name: 'How selection works' })).toBeVisible();
-    await expect(page.locator('main')).toContainText('Last updated: 2026-12-21');
+    await expect(page.locator('main')).toContainText('Last updated: 2026-12-22');
+    await expect(page.locator('#how-your-score-is-built')).toContainText(
+      'A contest played is a rated Codeforces round or the weekly club round.',
+    );
+    await expect(page.locator('#what-counts')).toContainText(
+      'A contest played is a rated Codeforces round or the weekly club round.',
+    );
+    await expect(page.locator('#what-counts')).toContainText(
+      'Played means you made at least one submission in the round during its week.',
+    );
+    await expect(page.locator('#changelog')).toContainText(
+      'Scores may increase at the next update because club rounds now count.',
+    );
 
     const expectedHeadings = [
       'In 30 seconds',

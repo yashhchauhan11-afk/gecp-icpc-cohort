@@ -1283,3 +1283,237 @@ def test_per_member_sync_log_and_no_unverified_org_or_pii(
     assert "Secret Unverified Name" not in caplog.text
     assert "2nd Year" not in caplog.text
     assert "3rd Year" not in caplog.text
+
+
+def test_club_round_virtual_dedup_window_cap_upsolve_and_no_submissions() -> None:
+    s_start = date(2026, 12, 21)
+    s_end = date(2027, 5, 30)
+    as_of = date(2027, 1, 15)
+
+    club_rounds = [
+        {"id": 2290, "weekStart": "2026-12-21"},  # Window: Dec 21 .. Dec 30
+        {"id": 2291, "weekStart": "2026-12-21"},  # Same week -> at most 1 club round per IST week
+        {"id": 2292, "weekStart": "2027-01-04"},  # Window: Jan 04 .. Jan 13
+        {"id": 2293, "weekStart": ""},            # Invalid weekStart -> ignored for contest credit, upsolve OK
+        {"id": 2294, "weekStart": "2027-01-04"},  # Never played virtually -> PRACTICE is not an upsolve
+    ]
+
+    subs = [
+        # Multiple VIRTUAL submissions in 2290 (plus non-OK) within 10-day window (Wed Dec 30 counts!) -> counted ONCE
+        make_sub(1, 2290, "A", 900, ts_ist(2026, 12, 30, 23, 0), verdict="WRONG_ANSWER", participant_type="VIRTUAL"),
+        make_sub(2, 2290, "B", 1000, ts_ist(2026, 12, 30, 23, 30), participant_type="VIRTUAL"),
+        # Second club round 2291 played in week 2026-12-28 (same weekStart=2026-12-21? Wait: put 2291 in week 2026-12-21!)
+        make_sub(3, 2291, "A", 900, ts_ist(2026, 12, 26, 20, 0), participant_type="VIRTUAL"),
+        # Same contest 2292 also appears in rated history -> deduplicated by contestId (counts once, not twice)
+        make_sub(4, 2292, "A", 900, ts_ist(2027, 1, 5, 20, 0), participant_type="CONTESTANT"),
+        # Upsolve (PRACTICE) on 2290 and 2293 (2293 had late VIRTUAL play)
+        make_sub(5, 2290, "C", 1100, ts_ist(2027, 1, 2, 12, 0), participant_type="PRACTICE"),
+        make_sub(6, 2293, "A", 900, ts_ist(2027, 1, 14, 10, 0), participant_type="VIRTUAL"),
+        make_sub(7, 2293, "B", 1000, ts_ist(2027, 1, 14, 15, 0), participant_type="PRACTICE"),
+        # Practice on 2294 WITHOUT any VIRTUAL/CONTESTANT play -> NOT an upsolve, contest NOT counted
+        make_sub(8, 2294, "A", 900, ts_ist(2027, 1, 8, 12, 0), participant_type="PRACTICE"),
+    ]
+    rating_history = [
+        {"contestId": 2292, "ratingUpdateTimeSeconds": ts_ist(2027, 1, 5, 23, 0)},
+    ]
+
+    metrics = compute_member_metrics(
+        handle="club_player",
+        member_rating=900,
+        submissions=subs,
+        rating_history=rating_history,
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=as_of,
+        club_rounds=club_rounds,
+    )
+
+    by_week = {w["start"]: w for w in metrics["weeks"]}
+    # Week 2026-12-21: 2291 VIRTUAL (1 club round cap holds in week 2026-12-21; 2290 VIRTUAL was on Wed Dec 30 -> week 2026-12-28!)
+    assert by_week["2026-12-21"]["contests"] == 1
+    assert by_week["2026-12-28"]["contests"] == 1
+    # Week 2027-01-04: 2292 counted ONCE total (deduped against user.rating), 2294 PRACTICE only -> 0
+    assert by_week["2027-01-04"]["contests"] == 1
+    # Week 2027-01-11: 2293 had no valid weekStart -> 0 contest credit, yet PRACTICE on 2293B IS an upsolve
+    assert by_week["2027-01-11"]["contests"] == 0
+    assert by_week["2027-01-11"]["upsolves"] == 1
+    assert by_week["2026-12-28"]["upsolves"] == 1  # 2290C solved PRACTICE on Jan 2 (in IST week 2026-12-28)
+    assert by_week["2027-01-04"]["upsolves"] == 0  # 2294 had no VIRTUAL/CONTESTANT play
+
+    # Season contests = 3 (2291 + 2290 + 2292 -> 15 * 3/10 = 4.5), season upsolves = 2 (10 * 2/20 = 1.0) -> 5.5
+    assert metrics["score"]["contests"] == 5.5
+    assert "Contest starter" in metrics["badges"]
+
+
+def test_at_most_one_club_round_per_ist_week_and_late_play_window() -> None:
+    s_start = date(2026, 12, 21)
+    s_end = date(2027, 5, 30)
+    as_of = date(2027, 1, 10)
+
+    club_rounds = [
+        {"id": 3001, "weekStart": "2026-12-21"},
+        {"id": 3002, "weekStart": "2026-12-21"},
+        {"id": 3003, "weekStart": "2026-12-21"},  # Late play on Thu Dec 31 (Day 11 > 10 days)
+    ]
+    subs = [
+        make_sub(1, 3001, "A", 900, ts_ist(2026, 12, 25, 20, 0), participant_type="VIRTUAL"),
+        make_sub(2, 3002, "A", 900, ts_ist(2026, 12, 27, 20, 0), participant_type="VIRTUAL"),
+        # Thu 2026-12-31 is outside 10-day window [2026-12-21..2026-12-30] -> no contest credit, but upsolve eligible!
+        make_sub(3, 3003, "A", 900, ts_ist(2026, 12, 31, 10, 0), participant_type="VIRTUAL"),
+        make_sub(4, 3003, "B", 1000, ts_ist(2027, 1, 1, 10, 0), participant_type="PRACTICE"),
+    ]
+    metrics = compute_member_metrics(
+        handle="week_cap",
+        member_rating=900,
+        submissions=subs,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=as_of,
+        club_rounds=club_rounds,
+    )
+    by_week = {w["start"]: w for w in metrics["weeks"]}
+    assert by_week["2026-12-21"]["contests"] == 1
+    assert by_week["2026-12-28"]["contests"] == 0
+    assert by_week["2026-12-28"]["upsolves"] == 1
+    assert metrics["score"]["contests"] == round(15 * (1 / 10) + 10 * (1 / 20), 2)
+
+
+def test_club_rounds_seen_registry_append_only_union_and_contests_json_validation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+
+    # Seed append-only seen registry with historical round 2100.
+    seen_path = tmp_path / "config" / "club-rounds-seen.json"
+    seen_path.write_text(
+        json.dumps([{"id": 2100, "weekStart": "2026-12-14"}]),
+        encoding="utf-8",
+    )
+
+    # public/contests.json has valid thisWeek (2290), valid pastContests (2295), and invalid entries ignored.
+    contests_path = tmp_path / "public" / "contests.json"
+    contests_path.write_text(
+        json.dumps(
+            {
+                "thisWeek": {
+                    "name": "Club Round",
+                    "url": "https://codeforces.com/contest/2290",
+                    "weekStart": "2026-12-21",
+                },
+                "pastContests": [
+                    {"id": "x", "title": "Bad URL", "url": "https://example.com/contest/9999", "weekStart": "2026-12-14"},
+                    {"id": "y", "title": "Gym", "url": "https://codeforces.com/gym/104000", "weekStart": "2026-12-14"},
+                    {"id": "z", "title": "Past CF", "contestUrl": "https://codeforces.com/contest/2295", "weekStart": "2026-12-14"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    csv_text = "name,year,handle,consent\nAarav,2nd Year,aarav_cp,yes\n"
+    subs = [
+        # Played historical round 2100 (remembered from club-rounds-seen.json even though absent from contests.json)
+        make_sub(1, 2100, "A", 1200, ts_ist(2026, 12, 16, 20, 0), participant_type="VIRTUAL"),
+        # Played 2290 from thisWeek
+        make_sub(2, 2290, "A", 1200, ts_ist(2026, 12, 26, 20, 0), participant_type="VIRTUAL"),
+    ]
+    client = _StubCodeforcesClient(
+        users_info={"aarav_cp": {"handle": "aarav_cp", "organization": "GECP-ICPC", "rating": 1300}},
+        statuses={"aarav_cp": subs},
+        ratings={"aarav_cp": []},
+    )
+
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2026, 12, 27),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+
+    # New entries 2290 and 2295 appended while 2100 is preserved.
+    updated_seen = json.loads(seen_path.read_text(encoding="utf-8"))
+    assert updated_seen == [
+        {"id": 2100, "weekStart": "2026-12-14"},
+        {"id": 2290, "weekStart": "2026-12-21"},
+        {"id": 2295, "weekStart": "2026-12-14"},
+    ]
+    by_week = {w["start"]: w for w in payload["members"][0]["weeks"]}
+    assert by_week["2026-12-14"]["contests"] == 1
+    assert by_week["2026-12-21"]["contests"] == 1
+
+    # Write good public/data.json, then verify abort + preservation on missing/invalid/wrong-shape contests.json.
+    data_path = tmp_path / "public" / "data.json"
+    good_data_text = json.dumps(payload)
+    data_path.write_text(good_data_text, encoding="utf-8")
+
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+
+    # 1) Invalid JSON
+    contests_path.write_text("{not valid json", encoding="utf-8")
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        assert sync_main([]) == 1
+    assert "public/contests.json is invalid JSON" in caplog.text
+    assert data_path.read_text(encoding="utf-8") == good_data_text
+
+    # 2) Wrong shape (array instead of dict)
+    caplog.clear()
+    contests_path.write_text("[]", encoding="utf-8")
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        assert sync_main([]) == 1
+    assert "public/contests.json has invalid shape" in caplog.text
+    assert data_path.read_text(encoding="utf-8") == good_data_text
+
+    # 3) Missing file while club-rounds-seen.json has entries -> abort non-zero
+    caplog.clear()
+    contests_path.unlink()
+    with caplog.at_level("ERROR", logger="gecp.sync"):
+        assert sync_main([]) == 1
+    assert "public/contests.json is missing" in caplog.text
+    assert data_path.read_text(encoding="utf-8") == good_data_text
+
+
+def test_data_contract_key_set_unchanged_with_club_rounds(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scripts.sync as sync_mod
+
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+    (tmp_path / "public" / "contests.json").write_text(
+        (ROOT / "public" / "contests.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "fixtures").mkdir(parents=True)
+    for fixture_file in (ROOT / "tests" / "fixtures").iterdir():
+        if fixture_file.is_file():
+            (tmp_path / "tests" / "fixtures" / fixture_file.name).write_text(
+                fixture_file.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+    monkeypatch.setattr(sync_mod, "ROOT_DIR", tmp_path)
+    assert sync_main(["--fixtures", str(tmp_path / "tests" / "fixtures"), "--as-of", "2026-12-22"]) == 0
+
+    generated = json.loads((tmp_path / "public" / "data.json").read_text(encoding="utf-8"))
+    sample = json.loads((ROOT / "tests" / "fixtures" / "data.sample.json").read_text(encoding="utf-8"))
+
+    assert set(generated.keys()) == set(sample.keys())
+    assert set(generated["season"].keys()) == set(sample["season"].keys())
+    assert set(generated["meta"].keys()) == set(sample["meta"].keys())
+    assert set(generated["members"][0].keys()) == set(sample["members"][0].keys())
+    assert set(generated["members"][0]["score"].keys()) == set(sample["members"][0]["score"].keys())
+    assert set(generated["members"][0]["weeks"][0].keys()) == set(sample["members"][0]["weeks"][0].keys())

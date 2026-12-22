@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+import re
 import statistics
 from typing import Any
 
@@ -165,11 +166,23 @@ def _deduplicated_quality_solves(
     return solves
 
 
+def _valid_week_start_date(value: Any) -> date | None:
+    """Parse strict YYYY-MM-DD weekStart strings, returning None when missing or invalid."""
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
 def _participated_contest_ids(
     submissions: list[dict[str, Any]],
     rating_history: list[dict[str, Any]],
+    club_contest_ids: set[int] | None = None,
 ) -> set[int]:
-    """Return contest IDs the member participated in (rated history or CONTESTANT submissions)."""
+    """Return contest IDs the member played (rated history, CONTESTANT, or club VIRTUAL)."""
     contests: set[int] = set()
     for entry in rating_history:
         cid = entry.get("contestId")
@@ -177,10 +190,15 @@ def _participated_contest_ids(
             contests.add(int(cid))
     for sub in submissions:
         author = sub.get("author") or {}
-        if author.get("participantType") == "CONTESTANT":
-            cid = (sub.get("problem") or {}).get("contestId") or sub.get("contestId")
-            if cid is not None:
-                contests.add(int(cid))
+        participant_type = author.get("participantType")
+        cid = (sub.get("problem") or {}).get("contestId") or sub.get("contestId")
+        if cid is None:
+            continue
+        cid_int = int(cid)
+        if participant_type == "CONTESTANT" or (
+            participant_type == "VIRTUAL" and club_contest_ids and cid_int in club_contest_ids
+        ):
+            contests.add(cid_int)
     return contests
 
 
@@ -206,13 +224,30 @@ def compute_member_metrics(
     mock_scores: dict[str, float],
     scoring: dict[str, Any],
     as_of: date,
+    club_rounds: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute weekly history, streak, badges, and season scores for one verified member."""
     floor = quality_floor(member_rating, scoring)
     max_per_week = int(scoring.get("maxQualitySolvesPerWeek", 10))
     active_min_solves = int(scoring.get("activeWeekMinSolves", 5))
     active_min_contests = int(scoring.get("activeWeekMinRatedContests", 1))
-    participated = _participated_contest_ids(submissions, rating_history)
+
+    club_contest_ids: set[int] = set()
+    club_windows_by_id: dict[int, list[tuple[int, int]]] = {}
+    for item in club_rounds or []:
+        cid_raw = item.get("id")
+        if cid_raw is None:
+            continue
+        cid = int(cid_raw)
+        club_contest_ids.add(cid)
+        ws_date = _valid_week_start_date(item.get("weekStart"))
+        if ws_date is not None:
+            # Play window: weekStart (Monday 00:00:00 IST) through following Wednesday (10 days inclusive).
+            w_start_ts = ist_day_start_ts(ws_date)
+            w_end_ts = ist_day_end_ts(ws_date + timedelta(days=9))
+            club_windows_by_id.setdefault(cid, []).append((w_start_ts, w_end_ts))
+
+    participated = _participated_contest_ids(submissions, rating_history, club_contest_ids)
 
     recent_before = int(scoring.get("recentWeeksBeforeSeason", 4))
     cutoff_ts = submission_cutoff_ts(season_start, as_of, recent_before)
@@ -269,13 +304,60 @@ def compute_member_metrics(
         w = week_start_for_date(epoch_to_ist_date(int(sub["creationTimeSeconds"])))
         solves_by_week.setdefault(w, []).append(sub)
 
+    s_start_ts = ist_day_start_ts(season_start)
+    s_end_ts = ist_day_end_ts(season_end)
+
+    rated_contest_ids: set[int] = set()
     contests_by_week: dict[date, int] = {}
+    season_contests_by_week: dict[date, int] = {}
+    season_contests_played = 0
     for entry in rating_history:
         ts = entry.get("ratingUpdateTimeSeconds")
         if ts is None:
             continue
-        w = week_start_for_date(epoch_to_ist_date(int(ts)))
+        cid_raw = entry.get("contestId")
+        if cid_raw is not None:
+            cid = int(cid_raw)
+            if cid in rated_contest_ids:
+                continue
+            rated_contest_ids.add(cid)
+        ts_int = int(ts)
+        w = week_start_for_date(epoch_to_ist_date(ts_int))
         contests_by_week[w] = contests_by_week.get(w, 0) + 1
+        if s_start_ts <= ts_int <= s_end_ts:
+            season_contests_played += 1
+            season_contests_by_week[w] = season_contests_by_week.get(w, 0) + 1
+
+    # Credit played club rounds once per contest ID and at most once per IST week.
+    credited_club_contest_ids: set[int] = set()
+    club_round_weeks_credited: set[date] = set()
+    for sub in ordered_subs:
+        participant_type = (sub.get("author") or {}).get("participantType")
+        if participant_type not in {"VIRTUAL", "CONTESTANT"}:
+            continue
+        cid_raw = (sub.get("problem") or {}).get("contestId") or sub.get("contestId")
+        if cid_raw is None:
+            continue
+        cid = int(cid_raw)
+        if cid in rated_contest_ids or cid in credited_club_contest_ids:
+            continue
+        windows = club_windows_by_id.get(cid)
+        if not windows:
+            continue
+        ts_int = int(sub.get("creationTimeSeconds", 0))
+        if not any(w_start <= ts_int <= w_end for w_start, w_end in windows):
+            continue
+        sub_week = week_start_for_date(epoch_to_ist_date(ts_int))
+        if sub_week > last_tracked_week:
+            continue
+        if sub_week in club_round_weeks_credited:
+            continue
+        credited_club_contest_ids.add(cid)
+        club_round_weeks_credited.add(sub_week)
+        contests_by_week[sub_week] = contests_by_week.get(sub_week, 0) + 1
+        if s_start_ts <= ts_int <= s_end_ts:
+            season_contests_played += 1
+            season_contests_by_week[sub_week] = season_contests_by_week.get(sub_week, 0) + 1
 
     # Build weekly summary entries for all recent + season weeks with activity (plus current week).
     all_week_keys = (
@@ -341,9 +423,6 @@ def compute_member_metrics(
             break
 
     # Season score strictly uses [season_start, season_end] in IST.
-    s_start_ts = ist_day_start_ts(season_start)
-    s_end_ts = ist_day_end_ts(season_end)
-
     season_submissions = [
         s for s in submissions
         if s_start_ts <= int(s.get("creationTimeSeconds", 0)) <= s_end_ts
@@ -354,18 +433,6 @@ def compute_member_metrics(
     for sub in season_quality_solves:
         w = week_start_for_date(epoch_to_ist_date(int(sub["creationTimeSeconds"])))
         season_solves_by_week.setdefault(w, []).append(sub)
-
-    season_contests_by_week: dict[date, int] = {}
-    season_rated_contests = 0
-    for entry in rating_history:
-        ts = entry.get("ratingUpdateTimeSeconds")
-        if ts is None:
-            continue
-        ts_int = int(ts)
-        if s_start_ts <= ts_int <= s_end_ts:
-            season_rated_contests += 1
-            w = week_start_for_date(epoch_to_ist_date(ts_int))
-            season_contests_by_week[w] = season_contests_by_week.get(w, 0) + 1
 
     counted_weeks = counted_season_weeks(season_start, season_end, exam_weeks, as_of)
     active_season_weeks = 0
@@ -403,7 +470,7 @@ def compute_member_metrics(
     )
 
     contests_score = (
-        w_contests * min(1.0, season_rated_contests / t_contests)
+        w_contests * min(1.0, season_contests_played / t_contests)
         + w_upsolves * min(1.0, season_upsolves / t_upsolves)
     )
 
@@ -443,7 +510,7 @@ def compute_member_metrics(
     total_recent_upsolves = sum(w["upsolves"] for w in weeks_out)
     if total_recent_upsolves >= 10:
         badges.append("10+ upsolves")
-    if season_rated_contests >= 1 or sum(contests_by_week.values()) >= 1:
+    if season_contests_played >= 1 or sum(contests_by_week.values()) >= 1:
         badges.append("Contest starter")
 
     return {
