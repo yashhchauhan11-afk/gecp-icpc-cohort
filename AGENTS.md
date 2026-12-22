@@ -48,7 +48,7 @@ tests/                    playwright + pytest + fixtures
 ```
 { generatedAt, season: {start, end, weeksCounted},
   members: [{ handle, name, year, verified, rating, maxRating,
-              weeks: [{ start, solves, contests, upsolves, balloons: [band,...] }],
+              weeks: [{ start, solves, contests, upsolves, balloons: [band,...], skippedUnrated, skippedBelowFloor }],
               streakWeeks, badges: [...],
               score: { consistency, contests, growth, mock, total } }],
   squads: [{ id, handles: [...], seeking, message, practiceDays }],

@@ -81,6 +81,14 @@ export function MemberPage() {
   );
   const solvesByWeek = new Map(member.weeks.map((w) => [w.start, w]));
   const maxWeekSolves = SCORING_CONFIG.maxQualitySolvesPerWeek;
+  const totalSkippedUnrated = member.weeks.reduce(
+    (sum, week) => sum + (week.skippedUnrated ?? 0),
+    0,
+  );
+  const totalSkippedBelowFloor = member.weeks.reduce(
+    (sum, week) => sum + (week.skippedBelowFloor ?? 0),
+    0,
+  );
 
   const currentRating = member.rating;
   const maxRating = member.maxRating;
@@ -235,6 +243,34 @@ export function MemberPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {(totalSkippedUnrated > 0 || totalSkippedBelowFloor > 0) && (
+          <div
+            aria-label="Accepted problems not counted"
+            className="space-y-1.5 border-t border-[var(--line)] pt-3 text-xs leading-relaxed text-[var(--muted)]"
+          >
+            {totalSkippedUnrated > 0 && (
+              <p>
+                {totalSkippedUnrated} accepted problems have no Codeforces rating yet. They count
+                automatically when a rating appears.
+              </p>
+            )}
+            {totalSkippedBelowFloor > 0 && (
+              <p>
+                {totalSkippedBelowFloor} accepted problems are below the quality level for your
+                rating. They do not count.
+              </p>
+            )}
+            <p>
+              <Link
+                to="/selection#what-counts"
+                className="font-medium text-[var(--text)] underline decoration-[var(--muted)] underline-offset-4 hover:text-[var(--focus)]"
+              >
+                See what counts
+              </Link>
+            </p>
           </div>
         )}
       </section>

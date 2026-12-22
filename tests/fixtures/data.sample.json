@@ -20,21 +20,27 @@
           "solves": 5,
           "contests": 1,
           "upsolves": 1,
-          "balloons": [1, 2, 2, 3, 3]
+          "balloons": [1, 2, 2, 3, 3],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         },
         {
           "start": "2026-12-14",
           "solves": 6,
           "contests": 1,
           "upsolves": 2,
-          "balloons": [0, 1, 2, 3, 3, 4]
+          "balloons": [0, 1, 2, 3, 3, 4],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         },
         {
           "start": "2027-01-04",
           "solves": 7,
           "contests": 1,
           "upsolves": 2,
-          "balloons": [1, 2, 3, 3, 4, 4, 5]
+          "balloons": [1, 2, 3, 3, 4, 4, 5],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 3,
@@ -61,7 +67,9 @@
           "solves": 5,
           "contests": 1,
           "upsolves": 1,
-          "balloons": [1, 2, 2, 3, 4]
+          "balloons": [1, 2, 2, 3, 4],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 1,
@@ -88,7 +96,9 @@
           "solves": 8,
           "contests": 0,
           "upsolves": 1,
-          "balloons": [0, 0, 1, 1, 2, 2, 2, 3]
+          "balloons": [0, 0, 1, 1, 2, 2, 2, 3],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 1,
@@ -115,7 +125,9 @@
           "solves": 6,
           "contests": 0,
           "upsolves": 2,
-          "balloons": [0, 1, 1, 1, 2, 2]
+          "balloons": [0, 1, 1, 1, 2, 2],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 1,
@@ -142,7 +154,9 @@
           "solves": 5,
           "contests": 0,
           "upsolves": 0,
-          "balloons": [2, 2, 3, 3, 4]
+          "balloons": [2, 2, 3, 3, 4],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 1,
@@ -169,7 +183,9 @@
           "solves": 3,
           "contests": 0,
           "upsolves": 0,
-          "balloons": [3, 4, 5]
+          "balloons": [3, 4, 5],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 0,

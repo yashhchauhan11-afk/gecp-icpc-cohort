@@ -8,6 +8,8 @@ export interface WeekEntry {
   contests: number;
   upsolves: number;
   balloons: number[];
+  skippedUnrated?: number;
+  skippedBelowFloor?: number;
 }
 
 export interface ScoreBreakdown {
@@ -111,7 +113,11 @@ export function computeWeeklyLeaguePoints(week: Pick<WeekEntry, 'solves' | 'cont
 export function getMemberWeek(member: MemberRecord, weekStart: string): WeekEntry {
   const found = member.weeks.find((w) => w.start === weekStart);
   if (found) {
-    return found;
+    return {
+      ...found,
+      skippedUnrated: found.skippedUnrated ?? 0,
+      skippedBelowFloor: found.skippedBelowFloor ?? 0,
+    };
   }
   return {
     start: weekStart,
@@ -119,6 +125,8 @@ export function getMemberWeek(member: MemberRecord, weekStart: string): WeekEntr
     contests: 0,
     upsolves: 0,
     balloons: [],
+    skippedUnrated: 0,
+    skippedBelowFloor: 0,
   };
 }
 
