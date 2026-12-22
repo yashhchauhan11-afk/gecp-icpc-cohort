@@ -1517,3 +1517,84 @@ def test_data_contract_key_set_unchanged_with_club_rounds(
     assert set(generated["members"][0].keys()) == set(sample["members"][0].keys())
     assert set(generated["members"][0]["score"].keys()) == set(sample["members"][0]["score"].keys())
     assert set(generated["members"][0]["weeks"][0].keys()) == set(sample["members"][0]["weeks"][0].keys())
+
+
+def test_club_rounds_seen_updates_weekstart_in_place_and_skips_empty_weekstart(tmp_path: Path) -> None:
+    _copy_offline_configs(tmp_path)
+    (tmp_path / "public").mkdir()
+
+    seen_path = tmp_path / "config" / "club-rounds-seen.json"
+    seen_path.write_text(
+        json.dumps(
+            [
+                {"id": 2100, "weekStart": "2026-12-14"},
+                {"id": 2200, "weekStart": "2026-12-21"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    # contests.json has:
+    # - id 2100 with a newer valid weekStart (must update index 0 in place, never duplicate)
+    # - id 2300 with empty weekStart (must NEVER be written to club-rounds-seen.json, yet still works for upsolve)
+    # - id 2400 with invalid weekStart (must NEVER be written to club-rounds-seen.json)
+    contests_path = tmp_path / "public" / "contests.json"
+    contests_path.write_text(
+        json.dumps(
+            {
+                "thisWeek": {
+                    "name": "Moved round",
+                    "url": "https://codeforces.com/contest/2100",
+                    "weekStart": "2026-12-28",
+                },
+                "pastContests": [
+                    {
+                        "id": "undated",
+                        "title": "No weekStart",
+                        "url": "https://codeforces.com/contest/2300",
+                        "weekStart": "",
+                    },
+                    {
+                        "id": "bad-ws",
+                        "title": "Invalid weekStart",
+                        "url": "https://codeforces.com/contest/2400",
+                        "weekStart": "not-a-date",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    csv_text = "name,year,handle,consent\nAarav,2nd Year,aarav_cp,yes\n"
+    subs = [
+        # 2100 played on 2026-12-30 (inside updated window 2026-12-28..2027-01-06, outside old 2026-12-14..2026-12-23)
+        make_sub(1, 2100, "A", 1200, ts_ist(2026, 12, 30, 20, 0), participant_type="VIRTUAL"),
+        # 2300 had empty weekStart: VIRTUAL + PRACTICE gives 0 contest credit, 1 upsolve
+        make_sub(2, 2300, "A", 1200, ts_ist(2026, 12, 31, 10, 0), participant_type="VIRTUAL"),
+        make_sub(3, 2300, "B", 1300, ts_ist(2026, 12, 31, 12, 0), participant_type="PRACTICE"),
+    ]
+    client = _StubCodeforcesClient(
+        users_info={"aarav_cp": {"handle": "aarav_cp", "organization": "GECP-ICPC", "rating": 1300}},
+        statuses={"aarav_cp": subs},
+        ratings={"aarav_cp": []},
+    )
+
+    payload = sync_data(
+        root_dir=tmp_path,
+        client=client,
+        as_of=date(2027, 1, 2),
+        env={"MEMBERS_CSV_URL": "https://example.invalid/members.csv"},
+        http_get=_make_csv_get(csv_text),
+    )
+
+    updated_seen = json.loads(seen_path.read_text(encoding="utf-8"))
+    assert updated_seen == [
+        {"id": 2100, "weekStart": "2026-12-28"},
+        {"id": 2200, "weekStart": "2026-12-21"},
+    ]
+    assert all(entry.get("weekStart") for entry in updated_seen)
+
+    by_week = {w["start"]: w for w in payload["members"][0]["weeks"]}
+    assert by_week["2026-12-28"]["contests"] == 1
+    assert by_week["2026-12-28"]["upsolves"] == 1

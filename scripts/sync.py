@@ -754,23 +754,32 @@ def merge_club_rounds(
     seen_entries: list[dict[str, Any]],
     contests_entries: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Return append-only union of seen_entries and contests_entries."""
-    merged: list[dict[str, Any]] = [dict(e) for e in seen_entries]
-    seen_pairs = {(e["id"], e["weekStart"]) for e in merged}
-    seen_ids = {e["id"] for e in merged}
+    """Return append-only union of valid dated entries, updating matching IDs in place."""
+    merged: list[dict[str, Any]] = []
+    index_by_id: dict[int, int] = {}
+
+    for entry in seen_entries:
+        cid = entry["id"]
+        ws = entry["weekStart"]
+        if not ws:
+            continue
+        if cid in index_by_id:
+            merged[index_by_id[cid]] = {"id": cid, "weekStart": ws}
+        else:
+            index_by_id[cid] = len(merged)
+            merged.append({"id": cid, "weekStart": ws})
 
     for entry in contests_entries:
         cid = entry["id"]
         ws = entry["weekStart"]
-        if ws:
-            if (cid, ws) not in seen_pairs:
-                merged.append({"id": cid, "weekStart": ws})
-                seen_pairs.add((cid, ws))
-                seen_ids.add(cid)
-        elif cid not in seen_ids:
-            merged.append({"id": cid, "weekStart": ""})
-            seen_pairs.add((cid, ""))
-            seen_ids.add(cid)
+        if not ws:
+            continue
+        if cid in index_by_id:
+            merged[index_by_id[cid]]["weekStart"] = ws
+        else:
+            index_by_id[cid] = len(merged)
+            merged.append({"id": cid, "weekStart": ws})
+
     return merged
 
 
@@ -799,6 +808,10 @@ def sync_data(
         seen_nonempty=bool(seen_club_rounds),
     )
     club_rounds = merge_club_rounds(seen_club_rounds, contests_club_rounds)
+    merged_ids = {e["id"] for e in club_rounds}
+    club_rounds_for_metrics = list(club_rounds) + [
+        e for e in contests_club_rounds if not e["weekStart"] and e["id"] not in merged_ids
+    ]
 
     current_utc = now_utc or datetime.now(timezone.utc)
     today_ist = as_of or current_utc.astimezone(IST).date()
@@ -944,7 +957,7 @@ def sync_data(
             mock_scores=mock_scores,
             scoring=scoring_cfg,
             as_of=today_ist,
-            club_rounds=club_rounds,
+            club_rounds=club_rounds_for_metrics,
         )
 
         sub_stats = metrics["submissionStats"]
