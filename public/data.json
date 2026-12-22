@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T09:28:42Z",
+  "generatedAt": "2026-12-22T10:43:10Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-05-30",
@@ -18,24 +18,27 @@
         {
           "start": "2026-12-21",
           "solves": 1,
-          "contests": 0,
+          "contests": 1,
           "upsolves": 0,
           "balloons": [
             1
-          ]
+          ],
+          "skippedUnrated": 5,
+          "skippedBelowFloor": 0
         }
       ],
-      "streakWeeks": 0,
+      "streakWeeks": 1,
       "badges": [
         "Verified",
+        "Contest starter",
         "Founding member"
       ],
       "score": {
-        "consistency": 0.0,
-        "contests": 0.0,
+        "consistency": 40.0,
+        "contests": 1.5,
         "growth": 0.0,
         "mock": 0.0,
-        "total": 0.0
+        "total": 41.5
       }
     },
     {
@@ -52,7 +55,9 @@
           "solves": 0,
           "contests": 0,
           "upsolves": 0,
-          "balloons": []
+          "balloons": [],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 0,
@@ -82,7 +87,9 @@
           "solves": 0,
           "contests": 0,
           "upsolves": 0,
-          "balloons": []
+          "balloons": [],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
         }
       ],
       "streakWeeks": 0,
