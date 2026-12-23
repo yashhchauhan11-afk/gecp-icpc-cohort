@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T13:25:05Z",
+  "generatedAt": "2026-12-23T14:22:42Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-05-30",
@@ -17,11 +17,12 @@
       "weeks": [
         {
           "start": "2026-12-21",
-          "solves": 1,
+          "solves": 2,
           "contests": 1,
           "upsolves": 0,
           "balloons": [
-            1
+            1,
+            0
           ],
           "skippedUnrated": 5,
           "skippedBelowFloor": 0
