@@ -86,6 +86,11 @@ Edit `config/selection.json` to publish organiser decisions shown on `/selection
 
 ### 9. External Codeforces links (`src/lib/links.ts`)
 
-Codeforces URLs used in `/join` (`CODEFORCES_REGISTER_URL`, `CODEFORCES_SOCIAL_SETTINGS_URL`, and `CODEFORCES_ORGANIZATION`) are kept in a single shared module at `src/lib/links.ts`.
+Codeforces URLs used in `/join`, `/start`, and Home (`CODEFORCES_REGISTER_URL`, `CODEFORCES_SOCIAL_SETTINGS_URL`, `CODEFORCES_ORGANIZATION`, and `RATED_PROBLEMSET_URL`) are kept in a single shared module at `src/lib/links.ts`.
+
+### 10. Onboarding guide, WhatsApp link, and local browser memory
+
+- `links.whatsapp` in `config/season.json` — optional WhatsApp group or channel URL (`https://chat.whatsapp.com/...` or `https://whatsapp.com/channel/...`). Leave `""` to hide the **Stay in the loop** section on `/start` and every mention of WhatsApp.
+- When a student checks their handle on `/join` or `/start` and it is verified, the browser may store `gecp-my-handle` (with a 30-day timestamp for the Home **Your next steps** card) and `gecp-welcomed:<handle>` (so the welcome dialog opens once) in `localStorage`, never sent to any server.
 
 

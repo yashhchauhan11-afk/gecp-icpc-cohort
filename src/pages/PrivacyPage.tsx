@@ -30,6 +30,9 @@ export function PrivacyPage() {
           <p className="max-w-[75ch] text-sm leading-relaxed text-[var(--muted)]">
             Only name, year, handle and consent. Never phone or email.
           </p>
+          <p className="max-w-[75ch] text-sm leading-relaxed text-[var(--muted)]">
+            If you check your status, your handle may be remembered in this browser. It is never sent anywhere.
+          </p>
         </section>
 
         <section className="space-y-2 border-t border-[var(--line)] pt-4">

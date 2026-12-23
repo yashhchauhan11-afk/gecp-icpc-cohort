@@ -182,6 +182,9 @@ test.describe('Join, Squads, and Trial Sprint flows', () => {
       .getByLabel('Codeforces username')
       .fill('  https://codeforces.com/profile/AARAV_CP  ');
     await page.getByRole('button', { name: 'Check my status' }).click();
+    const welcomeDialog = page.getByRole('dialog');
+    await expect(welcomeDialog).toBeVisible();
+    await welcomeDialog.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByText('You are on the board.')).toBeVisible();
     await expect(page.getByRole('link', { name: /Open profile \(aarav_cp\)/i })).toHaveAttribute(
       'href',

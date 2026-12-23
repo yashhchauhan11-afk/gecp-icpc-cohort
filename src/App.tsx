@@ -19,6 +19,9 @@ const IcpcHubPage = lazy(() =>
 const SelectionPage = lazy(() =>
   import('./pages/SelectionPage').then((mod) => ({ default: mod.SelectionPage })),
 );
+const StartPage = lazy(() =>
+  import('./pages/StartPage').then((mod) => ({ default: mod.StartPage })),
+);
 
 export function App() {
   return (
@@ -48,6 +51,16 @@ export function App() {
           <Route path="contests" element={<ContestsPage />} />
           <Route path="squads" element={<SquadsPage />} />
           <Route path="join" element={<JoinPage />} />
+          <Route
+            path="start"
+            element={
+              <Suspense
+                fallback={<p className="text-sm text-[var(--muted)]">Loading start guide…</p>}
+              >
+                <StartPage />
+              </Suspense>
+            }
+          />
           <Route
             path="selection"
             element={

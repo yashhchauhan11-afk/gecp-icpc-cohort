@@ -170,6 +170,9 @@ export function Layout() {
                 Spot a mistake? Tell us
               </a>
             )}
+            <Link to="/start" className="hover:text-[var(--text)]">
+              Start here
+            </Link>
             <Link to="/conduct" className="hover:text-[var(--text)]">
               Conduct
             </Link>

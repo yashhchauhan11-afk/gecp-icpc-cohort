@@ -38,6 +38,7 @@ config/mock.json          manual mock-contest chemistry scores 0-15 per handle
 content/icpc/*.md         ICPC Hub pages, each with front matter: title, source, verifiedOn
 content/roadmap.json      roadmap steps
 content/selection.md      plain-language selection guide rendered on /selection
+content/start.md          plain-language onboarding guide rendered on /start
 public/contests.json      weekly contests and upsolve lists
 scripts/sync.py           data engine
 public/data.json          generated, committed by the Action only when content changed
