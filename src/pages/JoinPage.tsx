@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { BalloonGlyph } from '../components/BalloonRow';
-import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
+import { StatusCheck } from '../components/StatusCheck';
 import { SEASON_CONFIG } from '../lib/data';
-import { parseHandleInput, type HandleParseResult } from '../lib/handle';
 import { formatShortDateWithYear } from '../lib/ist';
 import {
   CODEFORCES_ORGANIZATION,
@@ -12,7 +11,6 @@ import {
   CODEFORCES_SOCIAL_SETTINGS_URL,
 } from '../lib/links';
 import { isSafeHttpUrl } from '../lib/url';
-import { useCohortData } from '../lib/useCohortData';
 
 function selectElementText(element: HTMLElement | null): void {
   if (!element || typeof window === 'undefined' || typeof document === 'undefined') {
@@ -29,9 +27,6 @@ function selectElementText(element: HTMLElement | null): void {
 }
 
 export function JoinPage() {
-  const { data, loading, error, retry } = useCohortData();
-  const [handleInput, setHandleInput] = useState('');
-  const [statusQuery, setStatusQuery] = useState<HandleParseResult | null>(null);
   const [copyFeedback, setCopyFeedback] = useState('');
   const step2HeadingRef = useRef<HTMLHeadingElement>(null);
   const orgCodeRef = useRef<HTMLElement>(null);
@@ -49,11 +44,6 @@ export function JoinPage() {
   const hasJoinUrl = isSafeHttpUrl(joinUrl);
   const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
   const foundingUntil = SEASON_CONFIG.earlyBoard?.foundingBadgeUntil ?? '2027-01-31';
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setStatusQuery(parseHandleInput(handleInput));
-  };
 
   const handleSkipToStep2 = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -86,12 +76,6 @@ export function JoinPage() {
       setCopyFeedback('Selected above. Press Ctrl+C to copy by hand.');
     }
   };
-
-  const searchedHandle = statusQuery?.kind === 'handle' ? statusQuery.handle : '';
-  const matchedMember =
-    searchedHandle && data
-      ? data.members.find((m) => m.handle.toLowerCase() === searchedHandle) ?? null
-      : null;
 
   return (
     <PageIntro
@@ -284,112 +268,7 @@ export function JoinPage() {
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
               The cohort data refreshes automatically every 6 hours. Enter your Codeforces username below to check whether your account is verified and listed.
             </p>
-
-            <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-              <div className="min-w-[14rem] flex-1 max-w-sm space-y-1.5">
-                <label
-                  htmlFor="check-handle-input"
-                  className="block text-xs font-medium text-[var(--muted)]"
-                >
-                  Codeforces username
-                </label>
-                <input
-                  id="check-handle-input"
-                  type="text"
-                  value={handleInput}
-                  onChange={(e) => setHandleInput(e.target.value)}
-                  placeholder="e.g. your_username"
-                  className="w-full rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)]"
-                />
-              </div>
-              <button type="submit" className="btn-primary cursor-pointer">
-                Check my status
-              </button>
-            </form>
-
-            {statusQuery !== null && (
-              <div
-                aria-live="polite"
-                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-4 text-sm"
-              >
-                {statusQuery.kind === 'empty' && (
-                  <p className="text-[var(--muted)]">
-                    Type your Codeforces username above (for example,{' '}
-                    <code className="text-[var(--text)]">your_username</code>) to check your status.
-                  </p>
-                )}
-
-                {statusQuery.kind === 'email' && (
-                  <p className="text-[var(--muted)]">
-                    That looks like an email address. Type your Codeforces username.
-                  </p>
-                )}
-
-                {statusQuery.kind === 'handle' && loading && (
-                  <p className="text-[var(--muted)]">Checking latest cohort data…</p>
-                )}
-
-                {statusQuery.kind === 'handle' && !loading && error && (
-                  <DataErrorNotice message={error} onRetry={retry} />
-                )}
-
-                {statusQuery.kind === 'handle' && !loading && !error && matchedMember && (
-                  <div className="space-y-2">
-                    <p className="font-medium text-[var(--text)]">You are on the board.</p>
-                    <p className="text-xs text-[var(--muted)]">
-                      {matchedMember.name} ({matchedMember.handle}) · {matchedMember.year} · Rating:{' '}
-                      {matchedMember.rating !== null ? matchedMember.rating : 'Unrated'}
-                      {matchedMember.verifiedOn ? ` · Verified on ${matchedMember.verifiedOn}` : ''}
-                    </p>
-                    <div>
-                      <Link
-                        to={`/u/${encodeURIComponent(matchedMember.handle)}`}
-                        className="btn-secondary"
-                      >
-                        Open profile ({matchedMember.handle})
-                      </Link>
-                    </div>
-                  </div>
-                )}
-
-                {statusQuery.kind === 'handle' && !loading && !error && !matchedMember && (
-                  <div className="space-y-2.5 text-[var(--muted)]">
-                    <p className="font-medium text-[var(--text)]">
-                      We cannot see this handle yet.
-                    </p>
-                    <ol className="list-decimal space-y-1 pl-5 text-xs">
-                      <li>You created a Codeforces account.</li>
-                      <li>
-                        <a
-                          href={CODEFORCES_SOCIAL_SETTINGS_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
-                        >
-                          Your Organization is set to{' '}
-                          <code className="text-[var(--text)]">{CODEFORCES_ORGANIZATION}</code>
-                          <span className="sr-only"> (opens in a new tab)</span>
-                        </a>
-                        .
-                      </li>
-                      <li>You typed the same username in the form.</li>
-                      <li>The next update has run. It happens every 6 hours.</li>
-                    </ol>
-                    <p className="text-xs">
-                      <a
-                        href={CODEFORCES_REGISTER_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
-                      >
-                        Create my Codeforces account
-                        <span className="sr-only"> (opens in a new tab)</span>
-                      </a>
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+            <StatusCheck />
           </li>
         </ol>
       </div>

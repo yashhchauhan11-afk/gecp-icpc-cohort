@@ -35,3 +35,33 @@ export function isCodeforcesContestUrl(raw: string | undefined | null): boolean 
     return false;
   }
 }
+
+/**
+ * Return true only for https:// URLs without credentials on chat.whatsapp.com,
+ * or on whatsapp.com / www.whatsapp.com with a path starting /channel/.
+ */
+export function isWhatsAppUrl(raw: string | undefined | null): boolean {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+    if (parsed.username !== '' || parsed.password !== '') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'chat.whatsapp.com') {
+      return true;
+    }
+    if (host === 'whatsapp.com' || host === 'www.whatsapp.com') {
+      return parsed.pathname.startsWith('/channel/');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}

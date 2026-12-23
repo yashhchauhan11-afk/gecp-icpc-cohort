@@ -5,8 +5,10 @@ import { BalloonRow } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
 import { ExampleBoardPanel } from '../components/ExampleBoardPanel';
 import { GetBalloonsPanel } from '../components/GetBalloonsPanel';
+import { NextStepsCard } from '../components/NextStepsCard';
 import { PageIntro } from '../components/PageIntro';
 import { useBalloonTipHidden } from '../lib/balloonTip';
+import { useRememberedHandle } from '../lib/onboarding';
 import {
   getMemberWeek,
   getNewestMembers,
@@ -29,6 +31,7 @@ export function HomePage() {
   const { data, loading, error, retry } = useCohortData();
   const [now, setNow] = useState<Date>(() => new Date());
   const [balloonTipHidden, setBalloonTipHidden] = useBalloonTipHidden();
+  const [rememberedHandle, clearRememberedHandle] = useRememberedHandle();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -50,6 +53,23 @@ export function HomePage() {
   const exampleUntil = SEASON_CONFIG.earlyBoard?.exampleUntilMembers ?? 5;
   const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
   const showExampleBoard = Boolean(!loading && !error && data && joinedCount < exampleUntil);
+  const rememberedMember =
+    !loading && !error && data && rememberedHandle
+      ? data.members.find((m) => m.handle.toLowerCase() === rememberedHandle) ?? null
+      : null;
+
+  useEffect(() => {
+    if (
+      !loading &&
+      !error &&
+      data &&
+      data.members.length > 0 &&
+      rememberedHandle &&
+      !rememberedMember
+    ) {
+      clearRememberedHandle();
+    }
+  }, [loading, error, data, rememberedHandle, rememberedMember, clearRememberedHandle]);
 
   return (
     <PageIntro
@@ -66,6 +86,9 @@ export function HomePage() {
         </Link>
         <Link to="/selection" className="btn-secondary">
           How selection works
+        </Link>
+        <Link to="/start" className="btn-secondary">
+          New here? Start here
         </Link>
       </div>
 
@@ -132,6 +155,10 @@ export function HomePage() {
 
       {!balloonTipHidden && (
         <GetBalloonsPanel onHide={() => setBalloonTipHidden(true)} />
+      )}
+
+      {rememberedMember && (
+        <NextStepsCard member={rememberedMember} onForget={clearRememberedHandle} />
       )}
 
       <section

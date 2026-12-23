@@ -78,6 +78,7 @@ export const SEASON_CONFIG = seasonConfig as {
   weeklyContest?: WeeklyContestConfig;
   sheets?: { membersCsvUrl?: string; squadsCsvUrl?: string };
   forms?: { joinUrl?: string; conductReportUrl?: string; report?: string };
+  links?: { whatsapp?: string };
 };
 
 export const SCORING_CONFIG = scoringConfig;
