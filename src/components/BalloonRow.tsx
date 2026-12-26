@@ -1,5 +1,10 @@
 import type { CSSProperties } from 'react';
-import { BALLOON_BANDS, describeBalloons } from '../lib/data';
+import {
+  BALLOON_BANDS,
+  describeBalloons,
+  formatBalloonCountBadge,
+  groupBalloons,
+} from '../lib/balloons';
 
 interface BalloonGlyphProps {
   color: string;
@@ -43,28 +48,39 @@ export function BalloonRow({
   animateRise = false,
   rowOffset = 0,
 }: BalloonRowProps) {
+  const groups = groupBalloons(balloons);
   const summary = describeBalloons(balloons);
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-nowrap items-center justify-end gap-1.5">
       <span className="sr-only">
         {memberName}: {summary}
       </span>
-      {balloons.length === 0 ? (
+      {groups.length === 0 ? (
         <span aria-hidden="true" className="text-xs text-[var(--muted)]">
           —
         </span>
       ) : (
-        balloons.map((bandIndex, idx) => {
+        groups.map(({ band: bandIndex, count }, idx) => {
           const band = BALLOON_BANDS[bandIndex] ?? BALLOON_BANDS[0];
           const delayMs = animateRise ? Math.min(rowOffset * 40 + idx * 18, 180) : 0;
           return (
-            <BalloonGlyph
-              key={`${bandIndex}-${idx}`}
-              color={band.color}
-              className={animateRise ? 'balloon-rise shrink-0' : 'shrink-0'}
-              style={animateRise ? { animationDelay: `${delayMs}ms` } : undefined}
-            />
+            <span
+              key={bandIndex}
+              aria-hidden="true"
+              className="inline-flex shrink-0 items-center gap-0.5"
+            >
+              <BalloonGlyph
+                color={band.color}
+                className={animateRise ? 'balloon-rise shrink-0' : 'shrink-0'}
+                style={animateRise ? { animationDelay: `${delayMs}ms` } : undefined}
+              />
+              {count >= 2 && (
+                <span className="text-xs font-medium tabular-nums leading-none text-[var(--text)]">
+                  {formatBalloonCountBadge(count)}
+                </span>
+              )}
+            </span>
           );
         })
       )}

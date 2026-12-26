@@ -1,5 +1,6 @@
 import scoringConfig from '../../config/scoring.json';
 import seasonConfig from '../../config/season.json';
+export { BALLOON_BANDS, describeBalloons, formatBalloonCountBadge, groupBalloons } from './balloons';
 import { getCurrentIstWeekStart, type WeeklyContestConfig } from './ist';
 
 export interface WeekEntry {
@@ -82,15 +83,6 @@ export const SEASON_CONFIG = seasonConfig as {
 };
 
 export const SCORING_CONFIG = scoringConfig;
-
-export const BALLOON_BANDS = [
-  { index: 0, label: '800', color: 'var(--balloon-0)' },
-  { index: 1, label: '900–1000', color: 'var(--balloon-1)' },
-  { index: 2, label: '1100–1200', color: 'var(--balloon-2)' },
-  { index: 3, label: '1300–1400', color: 'var(--balloon-3)' },
-  { index: 4, label: '1500–1700', color: 'var(--balloon-4)' },
-  { index: 5, label: '1800+', color: 'var(--balloon-5)' },
-] as const;
 
 export async function fetchCohortData(): Promise<DataPayload> {
   const response = await fetch('/data.json', { cache: 'no-cache' });
@@ -211,23 +203,4 @@ export function getNewestMembers(members: MemberRecord[], limit = 5): MemberReco
       return a.handle.toLowerCase().localeCompare(b.handle.toLowerCase());
     })
     .slice(0, limit);
-}
-
-export function describeBalloons(balloons: number[]): string {
-  if (balloons.length === 0) {
-    return 'No quality solves this week.';
-  }
-  const counts = new Map<number, number>();
-  for (const band of balloons) {
-    counts.set(band, (counts.get(band) ?? 0) + 1);
-  }
-  const parts: string[] = [];
-  for (const band of BALLOON_BANDS) {
-    const count = counts.get(band.index);
-    if (count) {
-      parts.push(`${count} at ${band.label}`);
-    }
-  }
-  const noun = balloons.length === 1 ? 'quality solve' : 'quality solves';
-  return `${balloons.length} ${noun}: ${parts.join(', ')}.`;
 }

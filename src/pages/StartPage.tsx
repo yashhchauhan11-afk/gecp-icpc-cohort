@@ -2,15 +2,20 @@ import { MarkdownContent } from '../components/MarkdownContent';
 import { PageIntro } from '../components/PageIntro';
 import { StatusCheck } from '../components/StatusCheck';
 import { SEASON_CONFIG } from '../lib/data';
+import { useRegisteredMember } from '../lib/useRegisteredMember';
 import { getStartDocument } from '../lib/start';
 import { isSafeHttpUrl, isWhatsAppUrl } from '../lib/url';
 
 export function StartPage() {
   const doc = getStartDocument();
+  const { isRegisteredHere } = useRegisteredMember();
   const reportUrl = SEASON_CONFIG.forms?.report?.trim() ?? '';
   const showReport = isSafeHttpUrl(reportUrl);
   const whatsappUrl = SEASON_CONFIG.links?.whatsapp?.trim() ?? '';
   const showWhatsApp = isWhatsAppUrl(whatsappUrl);
+  const visibleSections = isRegisteredHere
+    ? doc.sections.filter((section) => section.id !== 'not-on-the-board-yet')
+    : doc.sections;
 
   return (
     <PageIntro
@@ -18,7 +23,7 @@ export function StartPage() {
       description="Quick start guide after joining the GECP ICPC practice cohort."
     >
       <div className="space-y-6">
-        {doc.sections.map((section) => (
+        {visibleSections.map((section) => (
           <section
             key={section.id}
             id={section.id}

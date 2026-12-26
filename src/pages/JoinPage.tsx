@@ -10,6 +10,7 @@ import {
   CODEFORCES_REGISTER_URL,
   CODEFORCES_SOCIAL_SETTINGS_URL,
 } from '../lib/links';
+import { useRegisteredMember } from '../lib/useRegisteredMember';
 import { isSafeHttpUrl } from '../lib/url';
 
 function selectElementText(element: HTMLElement | null): void {
@@ -27,6 +28,11 @@ function selectElementText(element: HTMLElement | null): void {
 }
 
 export function JoinPage() {
+  const {
+    isRegisteredHere,
+    member: registeredMember,
+    forget,
+  } = useRegisteredMember();
   const [copyFeedback, setCopyFeedback] = useState('');
   const step2HeadingRef = useRef<HTMLHeadingElement>(null);
   const orgCodeRef = useRef<HTMLElement>(null);
@@ -77,20 +83,8 @@ export function JoinPage() {
     }
   };
 
-  return (
-    <PageIntro
-      title="Join the cohort"
-      description="Follow four steps to join the GECP ICPC practice cohort and verify your Codeforces handle."
-    >
-      <div>
-        <Link
-          to="/selection"
-          className="text-sm font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
-        >
-          How selection works
-        </Link>
-      </div>
-
+  const registrationSteps = (
+    <>
       <section
         id="step-create-account"
         aria-labelledby="step-1-heading"
@@ -272,6 +266,77 @@ export function JoinPage() {
           </li>
         </ol>
       </div>
+    </>
+  );
+
+  return (
+    <PageIntro
+      title="Join the cohort"
+      description="Follow four steps to join the GECP ICPC practice cohort and verify your Codeforces handle."
+    >
+      <div>
+        <Link
+          to="/selection"
+          className="text-sm font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--muted)]"
+        >
+          How selection works
+        </Link>
+      </div>
+
+      {isRegisteredHere && registeredMember ? (
+        <div className="space-y-6">
+          <section
+            aria-label="Registered status"
+            className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="space-y-1">
+                <h2 className="font-heading text-xl font-semibold text-[var(--text)]">
+                  You are registered ✓
+                </h2>
+                <p className="text-sm text-[var(--muted)]">
+                  {registeredMember.name} ({registeredMember.handle})
+                </p>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Not you?{' '}
+                <button
+                  type="button"
+                  onClick={forget}
+                  className="cursor-pointer rounded-[4px] font-medium text-[var(--text)] underline decoration-[var(--muted)] underline-offset-4 hover:text-[var(--focus)]"
+                >
+                  Forget me
+                </button>
+              </p>
+            </div>
+
+            <p className="max-w-[75ch] text-xs text-[var(--muted)]">
+              Remembered on this device only. Forgetting clears this device&apos;s saved handle and brings back the steps.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to={`/u/${encodeURIComponent(registeredMember.handle)}`}
+                className="btn-primary"
+              >
+                My profile
+              </Link>
+              <Link to="/start" className="btn-secondary">
+                Start here
+              </Link>
+            </div>
+          </section>
+
+          <details className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-5">
+            <summary className="cursor-pointer rounded-[4px] text-sm font-medium text-[var(--text)]">
+              Show registration steps
+            </summary>
+            <div className="mt-5 space-y-6">{registrationSteps}</div>
+          </details>
+        </div>
+      ) : (
+        registrationSteps
+      )}
     </PageIntro>
   );
 }

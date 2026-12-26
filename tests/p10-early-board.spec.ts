@@ -139,9 +139,12 @@ test.describe('P10 early board, example panel, and Founding member badge', () =>
     const newest = page.getByLabel('Newest members');
     await expect(newest).toBeVisible();
     await expect(newest).toContainText('Amy New');
-    await expect(newest).toContainText('Joined 20 Dec 2026');
+    await expect(newest).toContainText('amy_new');
+    await expect(newest).toContainText('1st Year');
     await expect(newest).toContainText('Zoe Early');
-    await expect(newest).toContainText('Joined 17 Dec 2026');
+    await expect(newest).toContainText('zoe_early');
+    await expect(newest).toContainText('1st Year');
+    await expect(newest).not.toContainText('Joined');
     await expect(newest).not.toContainText('Example A');
 
     // Example panel still appears below real content because 3 < exampleUntilMembers (5)
@@ -230,7 +233,7 @@ test.describe('P10 early board, example panel, and Founding member badge', () =>
     );
 
     await page.goto('/privacy');
-    await expect(page.locator('main')).toContainText('join date');
+    await expect(page.locator('main')).not.toContainText('join date');
     await expect(page.locator('main')).toContainText('Founding member badge');
 
     // Contrast & 360px mobile overflow checks with example board + counters visible

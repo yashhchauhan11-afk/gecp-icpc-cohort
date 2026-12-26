@@ -220,8 +220,9 @@ test.describe('P17 automatic onboarding', () => {
     const welcomed = await page.evaluate((k) => localStorage.getItem(k), `${WELCOMED_PREFIX}aarav_cp`);
     expect(welcomed).toBe('1');
 
-    // Reload and re-check -> dialog does NOT open again
+    // Reload and re-check (via Show registration steps) -> dialog does NOT open again
     await page.reload();
+    await page.locator('details summary').click();
     await page.getByLabel('Codeforces username').fill('aarav_cp');
     await page.getByRole('button', { name: 'Check my status' }).click();
     await expect(page.getByText('You are on the board.')).toBeVisible();
