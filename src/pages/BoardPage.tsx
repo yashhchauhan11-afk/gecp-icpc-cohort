@@ -13,6 +13,7 @@ import {
   type MemberRecord,
 } from '../lib/data';
 import { formatShortDate, getCurrentIstWeekStart } from '../lib/ist';
+import { useRegisteredMember } from '../lib/useRegisteredMember';
 import { useCohortData } from '../lib/useCohortData';
 
 type BoardTab = 'week' | 'season';
@@ -22,7 +23,9 @@ function formatRating(rating: number | null | undefined): string {
 }
 
 export function BoardPage() {
-  const { data, loading, error, retry } = useCohortData();
+  const cohortState = useCohortData();
+  const { data, loading, error, retry } = cohortState;
+  const { isPendingCheck, isRegisteredHere } = useRegisteredMember(cohortState);
   const [activeTab, setActiveTab] = useState<BoardTab>('week');
   const [selectedYear, setSelectedYear] = useState<string>('all');
 
@@ -174,11 +177,13 @@ export function BoardPage() {
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
               No one is on the board yet. Be the first name here. The first {foundingCount} members get a Founding member badge.
             </p>
-            <div>
-              <Link to="/join" className="btn-primary">
-                Join the cohort
-              </Link>
-            </div>
+            {!isPendingCheck && !isRegisteredHere && (
+              <div>
+                <Link to="/join" className="btn-primary">
+                  Join the cohort
+                </Link>
+              </div>
+            )}
           </div>
         )}
 
@@ -426,7 +431,9 @@ export function BoardPage() {
         )}
       </div>
 
-      {showExampleBoard && <ExampleBoardPanel />}
+      {showExampleBoard && (
+        <ExampleBoardPanel hideJoinCta={isPendingCheck || isRegisteredHere} />
+      )}
     </PageIntro>
   );
 }

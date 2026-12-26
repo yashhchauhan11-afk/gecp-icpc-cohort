@@ -19,7 +19,7 @@ export function PrivacyPage() {
             What is shown
           </h2>
           <p className="max-w-[75ch] text-sm leading-relaxed text-[var(--muted)]">
-            Name, year, Codeforces handle, join date, Founding member badge (for early members), and practice statistics for members who answered yes to consent.
+            Name, year, Codeforces handle, Founding member badge (for early members), and practice statistics for members who answered yes to consent.
           </p>
         </section>
 

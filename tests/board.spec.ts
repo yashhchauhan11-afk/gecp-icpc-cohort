@@ -48,7 +48,9 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
 
     await expect(topSection).not.toContainText('Rohan Shah');
     await expect(topSection).not.toContainText('Zeel Desai');
-    await expect(topSection.locator('.sr-only').first()).toContainText('Aarav Patel: 6 quality solves');
+    await expect(topSection.locator('.sr-only').first()).toContainText(
+      'Aarav Patel: 1 problem rated 800, 1 rated 900 to 1000, 1 rated 1100 to 1200, 2 rated 1300 to 1400, 1 rated 1500 to 1700.',
+    );
 
     // Empty data.json renders empty state inviting people to join.
     await mockDataJson(page, { ...SAMPLE_DATA, members: [] });
@@ -84,7 +86,7 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
 
     await expect(weekTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#panel-week')).toContainText('Aarav Patel');
-    await expect(page.locator('#panel-week .sr-only').first()).toContainText('quality solves');
+    await expect(page.locator('#panel-week .sr-only').first()).toContainText('1 problem rated 800');
 
     // Keyboard navigation between tabs.
     await weekTab.focus();

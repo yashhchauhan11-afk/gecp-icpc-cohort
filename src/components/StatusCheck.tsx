@@ -185,7 +185,6 @@ export function StatusCheck({ showStartLink = true }: StatusCheckProps) {
               <p className="text-xs text-[var(--muted)]">
                 {matchedMember.name} ({matchedMember.handle}) · {matchedMember.year} · Rating:{' '}
                 {matchedMember.rating !== null ? matchedMember.rating : 'Unrated'}
-                {matchedMember.verifiedOn ? ` · Verified on ${matchedMember.verifiedOn}` : ''}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Link

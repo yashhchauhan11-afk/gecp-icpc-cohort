@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BALLOON_BANDS } from '../lib/data';
+import { BALLOON_BANDS, formatBalloonCountBadge, groupBalloons } from '../lib/balloons';
 import { BalloonGlyph } from './BalloonRow';
 
 interface ExampleRow {
@@ -9,13 +9,17 @@ interface ExampleRow {
 }
 
 const EXAMPLE_ROWS: readonly ExampleRow[] = [
-  { label: 'Example A', points: 12, balloons: [0, 1, 2, 3, 4] },
-  { label: 'Example B', points: 9, balloons: [1, 2, 2, 3] },
-  { label: 'Example C', points: 7, balloons: [0, 1, 2] },
-  { label: 'Example D', points: 4, balloons: [0, 1] },
+  { label: 'Example A', points: 12, balloons: [0, 0, 0, 1, 1, 2] },
+  { label: 'Example B', points: 9, balloons: [0, 1, 1, 2, 2, 3] },
+  { label: 'Example C', points: 7, balloons: [0, 1, 1, 2] },
+  { label: 'Example D', points: 4, balloons: [0, 0, 1] },
 ];
 
-export function ExampleBoardPanel() {
+interface ExampleBoardPanelProps {
+  hideJoinCta?: boolean;
+}
+
+export function ExampleBoardPanel({ hideJoinCta = false }: ExampleBoardPanelProps) {
   return (
     <section
       aria-labelledby="example-board-heading"
@@ -32,43 +36,65 @@ export function ExampleBoardPanel() {
           This is how the board looks once people join. Be the first real name here.
         </p>
         <p className="sr-only">
-          Illustrative preview showing four fictional rows labeled Example A through Example D with sample points and balloons. These are not real cohort members.
+          Illustrative preview showing four fictional rows labeled Example A through Example D with sample points and grouped balloons. These are not real cohort members.
         </p>
       </div>
 
-      <div aria-hidden="true" className="divide-y divide-dashed divide-[var(--line)] border-t border-dashed border-[var(--line)]">
-        {EXAMPLE_ROWS.map((row) => (
-          <div
-            key={row.label}
-            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 text-sm text-[var(--muted)]"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="font-medium text-[var(--muted)]">{row.label}</span>
-              <span className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                Example
-              </span>
-            </div>
-
-            <div className="flex flex-1 flex-wrap items-center justify-end gap-4">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {row.balloons.map((bandIndex, idx) => {
-                  const band = BALLOON_BANDS[bandIndex] ?? BALLOON_BANDS[0];
-                  return <BalloonGlyph key={`${bandIndex}-${idx}`} color={band.color} />;
-                })}
+      <div
+        aria-hidden="true"
+        className="divide-y divide-dashed divide-[var(--line)] border-t border-dashed border-[var(--line)]"
+      >
+        {EXAMPLE_ROWS.map((row) => {
+          const groups = groupBalloons(row.balloons);
+          return (
+            <div
+              key={row.label}
+              className="flex flex-col gap-2 py-2.5 text-sm text-[var(--muted)] min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-4"
+            >
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-medium text-[var(--muted)]">{row.label}</span>
+                  <span className="rounded-[4px] border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                    Example
+                  </span>
+                </div>
+                <span className="tabular-nums text-xs font-medium text-[var(--muted)] min-[480px]:hidden">
+                  {row.points} pts
+                </span>
               </div>
-              <span className="min-w-[4rem] text-right tabular-nums text-xs font-medium text-[var(--muted)]">
-                {row.points} pts
-              </span>
+
+              <div className="flex flex-nowrap items-center justify-end gap-3">
+                <div className="flex flex-nowrap items-center justify-end gap-1.5">
+                  {groups.map(({ band: bandIndex, count }) => {
+                    const band = BALLOON_BANDS[bandIndex] ?? BALLOON_BANDS[0];
+                    return (
+                      <span key={bandIndex} className="inline-flex shrink-0 items-center gap-0.5">
+                        <BalloonGlyph color={band.color} />
+                        {count >= 2 && (
+                          <span className="text-xs font-medium tabular-nums leading-none text-[var(--text)]">
+                            {formatBalloonCountBadge(count)}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+                <span className="hidden min-w-[4rem] text-right tabular-nums text-xs font-medium text-[var(--muted)] min-[480px]:inline">
+                  {row.points} pts
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div>
-        <Link to="/join" className="btn-primary">
-          Join the cohort
-        </Link>
-      </div>
+      {!hideJoinCta && (
+        <div>
+          <Link to="/join" className="btn-primary">
+            Join the cohort
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

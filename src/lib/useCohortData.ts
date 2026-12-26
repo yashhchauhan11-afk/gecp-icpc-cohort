@@ -8,7 +8,7 @@ interface CohortDataState {
   retry: () => void;
 }
 
-export function useCohortData(): CohortDataState {
+export function useCohortData(enabled = true): CohortDataState {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     data: DataPayload | null;
@@ -16,7 +16,7 @@ export function useCohortData(): CohortDataState {
     error: string | null;
   }>({
     data: null,
-    loading: true,
+    loading: enabled,
     error: null,
   });
 
@@ -26,6 +26,10 @@ export function useCohortData(): CohortDataState {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setState({ data: null, loading: false, error: null });
+      return;
+    }
     let active = true;
     fetchCohortData()
       .then((payload) => {
@@ -45,7 +49,7 @@ export function useCohortData(): CohortDataState {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
 
   return { ...state, retry };
 }

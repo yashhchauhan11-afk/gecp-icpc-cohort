@@ -8,7 +8,7 @@ import { GetBalloonsPanel } from '../components/GetBalloonsPanel';
 import { NextStepsCard } from '../components/NextStepsCard';
 import { PageIntro } from '../components/PageIntro';
 import { useBalloonTipHidden } from '../lib/balloonTip';
-import { useRememberedHandle } from '../lib/onboarding';
+import { useRegisteredMember } from '../lib/useRegisteredMember';
 import {
   getMemberWeek,
   getNewestMembers,
@@ -17,7 +17,6 @@ import {
 } from '../lib/data';
 import {
   formatShortDate,
-  formatShortDateWithYear,
   getCurrentIstWeekStart,
   getNextWeeklyContest,
 } from '../lib/ist';
@@ -28,10 +27,16 @@ function padTwo(value: number): string {
 }
 
 export function HomePage() {
-  const { data, loading, error, retry } = useCohortData();
+  const cohortState = useCohortData();
+  const { data, loading, error, retry } = cohortState;
   const [now, setNow] = useState<Date>(() => new Date());
   const [balloonTipHidden, setBalloonTipHidden] = useBalloonTipHidden();
-  const [rememberedHandle, clearRememberedHandle] = useRememberedHandle();
+  const {
+    isPendingCheck,
+    isRegisteredHere,
+    member: rememberedMember,
+    forget: forgetRememberedMember,
+  } = useRegisteredMember(cohortState);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -53,23 +58,6 @@ export function HomePage() {
   const exampleUntil = SEASON_CONFIG.earlyBoard?.exampleUntilMembers ?? 5;
   const foundingCount = SEASON_CONFIG.earlyBoard?.foundingBadgeCount ?? 15;
   const showExampleBoard = Boolean(!loading && !error && data && joinedCount < exampleUntil);
-  const rememberedMember =
-    !loading && !error && data && rememberedHandle
-      ? data.members.find((m) => m.handle.toLowerCase() === rememberedHandle) ?? null
-      : null;
-
-  useEffect(() => {
-    if (
-      !loading &&
-      !error &&
-      data &&
-      data.members.length > 0 &&
-      rememberedHandle &&
-      !rememberedMember
-    ) {
-      clearRememberedHandle();
-    }
-  }, [loading, error, data, rememberedHandle, rememberedMember, clearRememberedHandle]);
 
   return (
     <PageIntro
@@ -78,18 +66,37 @@ export function HomePage() {
       description="Track weekly Codeforces practice, prepare for ICPC regionals, and find teammates for the July 2027 team selection."
     >
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/join" className="btn-primary">
-          Join the cohort
-        </Link>
+        {isPendingCheck ? (
+          <span
+            aria-hidden="true"
+            data-testid="hero-primary-placeholder"
+            className="btn-primary invisible select-none"
+          >
+            My profile
+          </span>
+        ) : isRegisteredHere && rememberedMember ? (
+          <Link
+            to={`/u/${encodeURIComponent(rememberedMember.handle)}`}
+            className="btn-primary"
+          >
+            My profile
+          </Link>
+        ) : (
+          <Link to="/join" className="btn-primary">
+            Join the cohort
+          </Link>
+        )}
         <Link to="/board" className="btn-secondary">
           Open the board
         </Link>
         <Link to="/selection" className="btn-secondary">
           How selection works
         </Link>
-        <Link to="/start" className="btn-secondary">
-          New here? Start here
-        </Link>
+        {!isPendingCheck && !isRegisteredHere && (
+          <Link to="/start" className="btn-secondary">
+            New here? Start here
+          </Link>
+        )}
       </div>
 
       {!loading && !error && (joinedCount > 0 || weeklySolvesTotal > 0) && (
@@ -158,7 +165,7 @@ export function HomePage() {
       )}
 
       {rememberedMember && (
-        <NextStepsCard member={rememberedMember} onForget={clearRememberedHandle} />
+        <NextStepsCard member={rememberedMember} onForget={forgetRememberedMember} />
       )}
 
       <section
@@ -187,11 +194,13 @@ export function HomePage() {
             <p className="max-w-[75ch] text-sm text-[var(--muted)]">
               No one is on the board yet. Be the first name here. The first {foundingCount} members get a Founding member badge.
             </p>
-            <div>
-              <Link to="/join" className="btn-primary">
-                Join the cohort
-              </Link>
-            </div>
+            {!isPendingCheck && !isRegisteredHere && (
+              <div>
+                <Link to="/join" className="btn-primary">
+                  Join the cohort
+                </Link>
+              </div>
+            )}
           </div>
         )}
 
@@ -200,33 +209,38 @@ export function HomePage() {
             {topFive.map((row, idx) => (
               <div
                 key={row.member.handle}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+                className="flex flex-col gap-2 py-3 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-4"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-6 shrink-0 tabular-nums text-sm font-semibold text-[var(--muted)]">
-                    #{row.rank}
-                  </span>
-                  <div className="min-w-0">
-                    <Link
-                      to={`/u/${encodeURIComponent(row.member.handle)}`}
-                      className="font-medium text-[var(--text)] hover:underline"
-                    >
-                      {row.member.name}
-                    </Link>
-                    <p className="text-xs text-[var(--muted)]">
-                      {row.member.handle} · {row.member.year}
-                    </p>
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="w-6 shrink-0 tabular-nums text-sm font-semibold text-[var(--muted)]">
+                      #{row.rank}
+                    </span>
+                    <div className="min-w-0">
+                      <Link
+                        to={`/u/${encodeURIComponent(row.member.handle)}`}
+                        className="font-medium text-[var(--text)] hover:underline"
+                      >
+                        {row.member.name}
+                      </Link>
+                      <p className="text-xs text-[var(--muted)]">
+                        {row.member.handle} · {row.member.year}
+                      </p>
+                    </div>
                   </div>
+                  <span className="shrink-0 tabular-nums text-sm font-semibold text-[var(--text)] min-[480px]:hidden">
+                    {row.points} pts
+                  </span>
                 </div>
 
-                <div className="flex flex-1 flex-wrap items-center justify-end gap-4">
+                <div className="flex items-center justify-end gap-4">
                   <BalloonRow
                     balloons={row.week.balloons}
                     memberName={row.member.name}
                     animateRise
                     rowOffset={idx}
                   />
-                  <span className="min-w-[4.5rem] text-right tabular-nums text-sm font-semibold text-[var(--text)]">
+                  <span className="hidden min-w-[4.5rem] text-right tabular-nums text-sm font-semibold text-[var(--text)] min-[480px]:inline">
                     {row.points} pts
                   </span>
                 </div>
@@ -257,14 +271,10 @@ export function HomePage() {
                       {member.name}
                     </Link>
                     <span className="ml-2 text-xs text-[var(--muted)]">
-                      {member.handle} · {member.year}
+                      {member.handle}
                     </span>
                   </div>
-                  <span className="tabular-nums text-xs text-[var(--muted)]">
-                    {member.verifiedOn
-                      ? `Joined ${formatShortDateWithYear(member.verifiedOn)}`
-                      : 'Verified'}
-                  </span>
+                  <span className="text-xs text-[var(--muted)]">{member.year}</span>
                 </li>
               ))}
             </ul>
@@ -278,7 +288,9 @@ export function HomePage() {
         </div>
       </section>
 
-      {showExampleBoard && <ExampleBoardPanel />}
+      {showExampleBoard && (
+        <ExampleBoardPanel hideJoinCta={isPendingCheck || isRegisteredHere} />
+      )}
     </PageIntro>
   );
 }
