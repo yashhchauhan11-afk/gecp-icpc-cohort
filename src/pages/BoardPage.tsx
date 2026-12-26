@@ -6,13 +6,18 @@ import { DataErrorNotice } from '../components/DataErrorNotice';
 import { ExampleBoardPanel } from '../components/ExampleBoardPanel';
 import { PageIntro } from '../components/PageIntro';
 import {
+  formatMockScore,
   getMemberWeek,
   rankSeasonMembers,
   rankWeeklyMembers,
   SEASON_CONFIG,
   type MemberRecord,
 } from '../lib/data';
-import { formatShortDate, getCurrentIstWeekStart } from '../lib/ist';
+import {
+  formatShortDate,
+  getCurrentIstWeekStart,
+  getCurrentSeasonWeekNumber,
+} from '../lib/ist';
 import { useRegisteredMember } from '../lib/useRegisteredMember';
 import { useCohortData } from '../lib/useCohortData';
 
@@ -33,6 +38,7 @@ export function BoardPage() {
   const seasonTabRef = useRef<HTMLButtonElement>(null);
 
   const currentWeekStart = getCurrentIstWeekStart();
+  const seasonWeekProgress = getCurrentSeasonWeekNumber(SEASON_CONFIG.start, SEASON_CONFIG.end);
   const allMembers: MemberRecord[] = data?.members ?? [];
   const verifiedCount = allMembers.filter((m) => m.verified).length;
   const exampleUntil = SEASON_CONFIG.earlyBoard?.exampleUntilMembers ?? 5;
@@ -155,8 +161,8 @@ export function BoardPage() {
             {activeTab === 'week'
               ? `Week of ${formatShortDate(currentWeekStart)} (IST)`
               : data
-                ? `${data.season.start} to ${data.season.end} (${data.season.weeksCounted} counted weeks)`
-                : 'Season 2027'}
+                ? `${SEASON_CONFIG.start} to ${SEASON_CONFIG.end} · Week ${seasonWeekProgress.weekNumber} of ${seasonWeekProgress.totalWeeks} (${data.season.weeksCounted} ${data.season.weeksCounted === 1 ? 'week' : 'weeks'} counted)`
+                : `${SEASON_CONFIG.start} to ${SEASON_CONFIG.end}`}
           </span>
         </div>
 
@@ -293,7 +299,16 @@ export function BoardPage() {
         )}
 
         {!loading && !error && filteredMembers.length > 0 && activeTab === 'season' && (
-          <div id="panel-season" role="tabpanel" aria-labelledby="tab-season">
+          <div id="panel-season" role="tabpanel" aria-labelledby="tab-season" className="space-y-3">
+            {data && data.season.weeksCounted < 4 && (
+              <p
+                role="status"
+                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]"
+              >
+                Early season: scores can change a lot in the first weeks.
+              </p>
+            )}
+            <p className="text-xs text-[var(--muted)]">— means not scored yet.</p>
             <div className="hidden md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
@@ -354,7 +369,7 @@ export function BoardPage() {
                           {member.score.growth.toFixed(1)}
                         </td>
                         <td className="py-3 pr-3 text-right tabular-nums text-[var(--muted)]">
-                          {member.score.mock.toFixed(1)}
+                          {formatMockScore(member.score.mock)}
                         </td>
                         <td className="py-3 text-right tabular-nums font-semibold text-[var(--text)]">
                           {member.score.total.toFixed(1)}
@@ -420,7 +435,7 @@ export function BoardPage() {
                       </div>
                       <div className="flex justify-between rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-2 py-1">
                         <dt>Mock</dt>
-                        <dd className="text-[var(--text)]">{member.score.mock.toFixed(1)}/15</dd>
+                        <dd className="text-[var(--text)]">{formatMockScore(member.score.mock, true)}</dd>
                       </div>
                     </dl>
                   </div>

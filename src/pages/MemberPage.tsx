@@ -3,7 +3,12 @@ import { BalloonLegend } from '../components/BalloonLegend';
 import { BalloonRow } from '../components/BalloonRow';
 import { DataErrorNotice } from '../components/DataErrorNotice';
 import { PageIntro } from '../components/PageIntro';
-import { computeWeeklyLeaguePoints, SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
+import {
+  computeWeeklyLeaguePoints,
+  formatMockScore,
+  SCORING_CONFIG,
+  SEASON_CONFIG,
+} from '../lib/data';
 import { formatShortDate, getSeasonWeekStarts } from '../lib/ist';
 import { useCohortData } from '../lib/useCohortData';
 
@@ -75,11 +80,15 @@ export function MemberPage() {
     );
   }
 
-  const seasonWeeks = getSeasonWeekStarts(
-    data?.season.start ?? SEASON_CONFIG.start,
-    data?.season.end ?? SEASON_CONFIG.end,
-  );
+  const seasonWeeks = getSeasonWeekStarts(SEASON_CONFIG.start, SEASON_CONFIG.end);
+  const seasonWeekSet = new Set(seasonWeeks);
   const solvesByWeek = new Map(member.weeks.map((w) => [w.start, w]));
+  const totalSeasonSolves = member.weeks.reduce(
+    (sum, week) => (seasonWeekSet.has(week.start) ? sum + week.solves : sum),
+    0,
+  );
+  const growthMinSolves = SCORING_CONFIG.targets.growthMinSeasonSolves ?? 16;
+  const needsGrowthSolves = totalSeasonSolves < growthMinSolves && member.score.growth === 0;
   const maxWeekSolves = SCORING_CONFIG.maxQualitySolvesPerWeek;
   const totalSkippedUnrated = member.weeks.reduce(
     (sum, week) => sum + (week.skippedUnrated ?? 0),
@@ -191,10 +200,22 @@ export function MemberPage() {
             <div>
               <dt>Growth</dt>
               <dd className="font-medium text-[var(--text)]">{member.score.growth.toFixed(1)}/20</dd>
+              {needsGrowthSolves && (
+                <span className="block text-[11px] text-[var(--muted)]">
+                  Needs {growthMinSolves} solves
+                </span>
+              )}
             </div>
             <div>
               <dt>Mock</dt>
-              <dd className="font-medium text-[var(--text)]">{member.score.mock.toFixed(1)}/15</dd>
+              <dd className="font-medium text-[var(--text)]">
+                {formatMockScore(member.score.mock, true)}
+              </dd>
+              {member.score.mock === null && (
+                <span className="block text-[11px] text-[var(--muted)]">
+                  — means not scored yet
+                </span>
+              )}
             </div>
           </dl>
         </div>

@@ -49,6 +49,85 @@ function parseIsoDateUtc(iso: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
+/** Format "2026-12-21".."2027-06-30" as "Dec 2026–Jun 2027" from config dates. */
+export function formatSeasonRangeLabel(startIso: string, endIso: string): string {
+  const start = parseIsoDateUtc(startIso);
+  const end = parseIsoDateUtc(endIso);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return `${startIso}–${endIso}`;
+  }
+  const startLabel = start.toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const endLabel = end.toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return `${startLabel}–${endLabel}`;
+}
+
+function getSelectionDateUtc(endIso: string): Date | null {
+  const end = parseIsoDateUtc(endIso);
+  if (Number.isNaN(end.getTime())) {
+    return null;
+  }
+  return new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 1));
+}
+
+/** Return the month + year following season end (e.g. "July 2027" for 2027-06-30). */
+export function getSeasonSelectionMonthLabel(endIso: string): string {
+  const d = getSelectionDateUtc(endIso);
+  if (!d) {
+    return endIso;
+  }
+  return d.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** Return short month + year following season end (e.g. "Jul 2027" for 2027-06-30). */
+export function getSeasonSelectionMonthShortLabel(endIso: string): string {
+  const d = getSelectionDateUtc(endIso);
+  if (!d) {
+    return endIso;
+  }
+  return d.toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** Return 1-based IST season week N of total M weeks (0 if before season start). */
+export function getCurrentSeasonWeekNumber(
+  seasonStart: string,
+  seasonEnd: string,
+  now: Date = new Date(),
+): { weekNumber: number; totalWeeks: number } {
+  const weeks = getSeasonWeekStarts(seasonStart, seasonEnd);
+  const totalWeeks = weeks.length;
+  if (totalWeeks === 0) {
+    return { weekNumber: 0, totalWeeks: 0 };
+  }
+  const currentWeek = getCurrentIstWeekStart(now);
+  if (currentWeek < weeks[0]) {
+    return { weekNumber: 0, totalWeeks };
+  }
+  const idx = weeks.indexOf(currentWeek);
+  if (idx !== -1) {
+    return { weekNumber: idx + 1, totalWeeks };
+  }
+  if (currentWeek > weeks[totalWeeks - 1]) {
+    return { weekNumber: totalWeeks, totalWeeks };
+  }
+  return { weekNumber: 0, totalWeeks };
+}
+
 /** Return Monday YYYY-MM-DD strings covering [seasonStart, seasonEnd]. */
 export function getSeasonWeekStarts(seasonStart: string, seasonEnd: string): string[] {
   const start = parseIsoDateUtc(seasonStart);

@@ -207,14 +207,19 @@ def test_season_scoring_cap_upsolves_growth_exam_weeks_and_streak() -> None:
     assert w0["solves"] == 10
     assert len(w0["balloons"]) == 10
 
+    # Week 2026-12-28 (10 solves -> 1.0), 01-04 (5 solves -> 1.0), 01-11 (contest -> 0.4),
+    # 01-18 (exam week excluded), 01-25 (contest -> 0.4), 02-01 (contest -> 0.4),
+    # 02-08 (5 solves -> 1.0), 02-15 (5 solves, current week -> 1.0).
+    # Sum of credits = 5.2 across 7 counted weeks => 40 * 5.2 / 7 = 29.71.
+    # Streak uses active-week rule (>= 5 solves or >= 1 contest) => all 7 active!
     assert metrics["streakWeeks"] == 7
-    assert metrics["score"]["consistency"] == 40.0
+    assert metrics["score"]["consistency"] == 29.71
     # 3 rated contests (/10 * 15 = 4.5) + 10 upsolves (/20 * 10 = 5.0) => 9.5
     assert metrics["score"]["contests"] == 9.5
-    # Growth: latest median 1300 - first median 900 = 400 => 20.0
+    # Growth: 27 season solves (>= 16); latest 8 median (1300) - first 8 median (900) = 400 => 20.0
     assert metrics["score"]["growth"] == 20.0
     assert metrics["score"]["mock"] == 10.0
-    assert metrics["score"]["total"] == 79.5
+    assert metrics["score"]["total"] == 69.21
 
 
 def test_growth_requires_8_solves_on_both_sides() -> None:
@@ -894,7 +899,7 @@ def test_unrated_member_with_zero_submissions_is_verified_and_included(
         "consistency": 0.0,
         "contests": 0.0,
         "growth": 0.0,
-        "mock": 0.0,
+        "mock": None,
         "total": 0.0,
     }
     assert member["weeks"] == [
@@ -1242,14 +1247,14 @@ def test_per_member_sync_log_and_no_unverified_org_or_pii(
         "Secret Verified Name,2nd Year,ver_user,yes\n"
         "Secret Unverified Name,3rd Year,unver_user,yes\n"
     )
-    # as_of=2027-01-20, season_start=2026-12-21, season_end=2027-05-30, recent_before=4 -> first 2026-11-23, last 2027-05-24.
+    # as_of=2027-01-20, season_start=2026-12-21, season_end=2027-06-30, recent_before=4 -> first 2026-11-23, last 2027-06-28.
     subs = [
         make_sub(1, 7001, "A", 1200, ts_ist(2027, 1, 18, 12, 0)),   # counted (rating 1200 >= floor 1100)
         make_sub(2, 7001, "B", None, ts_ist(2027, 1, 18, 13, 0)),   # skipped unrated
         make_sub(3, 7001, "C", 900, ts_ist(2027, 1, 18, 14, 0)),    # skipped below floor
         make_sub(4, 7001, "D", 1400, ts_ist(2027, 1, 18, 15, 0), verdict="WRONG_ANSWER"),  # not accepted
         make_sub(5, 7000, "X", 1400, ts_ist(2026, 11, 20, 12, 0)),  # outside week (before 2026-11-23)
-        make_sub(6, 7099, "Y", 1400, ts_ist(2027, 7, 10, 12, 0)),   # outside week (after 2027-05-24)
+        make_sub(6, 7099, "Y", 1400, ts_ist(2027, 7, 10, 12, 0)),   # outside week (after 2027-06-28)
     ]
 
     client = _StubCodeforcesClient(
@@ -1274,7 +1279,7 @@ def test_per_member_sync_log_and_no_unverified_org_or_pii(
     assert (
         "Member stats handle=ver_user accepted=5 counted=1 skipped_unrated=1 "
         "skipped_below_floor=1 skipped_outside_week=2 "
-        "first_tracked_week=2026-11-23 last_tracked_week=2027-05-24"
+        "first_tracked_week=2026-11-23 last_tracked_week=2027-06-28"
     ) in caplog.text
     assert "Member stats handle=unver_user" not in caplog.text
     assert "Result handle=unver_user status=unverified" in caplog.text
@@ -1598,3 +1603,170 @@ def test_club_rounds_seen_updates_weekstart_in_place_and_skips_empty_weekstart(t
     by_week = {w["start"]: w for w in payload["members"][0]["weeks"]}
     assert by_week["2026-12-28"]["contests"] == 1
     assert by_week["2026-12-28"]["upsolves"] == 1
+
+
+def test_partial_credit_consistency_values_and_exam_exclusion() -> None:
+    s_start = date(2027, 1, 4)
+    s_end = date(2027, 6, 30)
+    exam_weeks = {date(2027, 1, 18)}  # Excluded week
+
+    def run_single_week(solves_count: int, with_contest: bool = False) -> float:
+        subs = [
+            make_sub(i + 1, 8000, f"P{i}", 900, ts_ist(2027, 1, 5, 10, i))
+            for i in range(solves_count)
+        ]
+        ratings = (
+            [{"contestId": 8100, "ratingUpdateTimeSeconds": ts_ist(2027, 1, 5, 20, 0)}]
+            if with_contest
+            else []
+        )
+        m = compute_member_metrics(
+            handle="partial_user",
+            member_rating=1000,
+            submissions=subs,
+            rating_history=ratings,
+            season_start=s_start,
+            season_end=s_end,
+            exam_weeks=set(),
+            mock_scores={},
+            scoring=SCORING_CFG,
+            as_of=date(2027, 1, 12),
+        )
+        return m["score"]["consistency"]
+
+    assert run_single_week(0, False) == 0.0
+    assert run_single_week(2, False) == 16.0       # 40 * (2/5) = 16.0
+    assert run_single_week(5, False) == 40.0       # 40 * (5/5) = 40.0
+    assert run_single_week(10, False) == 40.0      # capped at 1.0
+    assert run_single_week(0, True) == 16.0        # contest only -> 2/5 = 0.4 -> 16.0
+    assert run_single_week(3, True) == 40.0        # 3 + 2 = 5 -> credit 1.0 -> 40.0
+
+    # Exam week does NOT reduce consistency across completed weeks.
+    exam_subs = [
+        make_sub(1, 8001, "A", 900, ts_ist(2027, 1, 5, 10, 0)),
+        make_sub(2, 8001, "B", 900, ts_ist(2027, 1, 5, 10, 1)),
+    ]
+    # Completed weeks: 2027-01-04 (credit 0.4), 2027-01-11 (credit 0.0), 2027-01-18 (exam excluded)
+    # Current week 2027-01-25 has credit 0.0 -> excluded -> denominator = 2 -> 40 * 0.4 / 2 = 8.0
+    exam_m = compute_member_metrics(
+        handle="exam_user",
+        member_rating=1000,
+        submissions=exam_subs,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=exam_weeks,
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 1, 25),
+    )
+    assert exam_m["score"]["consistency"] == 8.0
+
+
+def test_consistency_current_in_progress_week_denominator_rule() -> None:
+    s_start = date(2027, 1, 4)
+    s_end = date(2027, 6, 30)
+
+    # Week 1 only, in progress (as_of=2027-01-06): 0 credit -> denominator=0 -> consistency=0.0
+    m0 = compute_member_metrics(
+        handle="w1_zero",
+        member_rating=1000,
+        submissions=[],
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 1, 6),
+    )
+    assert m0["score"]["consistency"] == 0.0
+
+    # Week 1 completed with 5 solves (credit 1.0); Week 2 in progress (as_of=2027-01-12) with 0 credit:
+    # Current week excluded from denominator -> denominator=1 -> consistency=40.0
+    subs_w1 = [make_sub(i + 1, 8200, f"A{i}", 900, ts_ist(2027, 1, 5, 12, i)) for i in range(5)]
+    m_w2_zero = compute_member_metrics(
+        handle="w2_zero",
+        member_rating=1000,
+        submissions=subs_w1,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 1, 12),
+    )
+    assert m_w2_zero["score"]["consistency"] == 40.0
+
+    # Once member scores 1 solve in Week 2 (credit 0.2 > 0), Week 2 enters denominator:
+    # (1.0 + 0.2) / 2 = 0.6 => 40 * 0.6 = 24.0
+    subs_w2_one = subs_w1 + [make_sub(99, 8201, "B0", 900, ts_ist(2027, 1, 12, 12, 0))]
+    m_w2_one = compute_member_metrics(
+        handle="w2_one",
+        member_rating=1000,
+        submissions=subs_w2_one,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 1, 12),
+    )
+    assert m_w2_one["score"]["consistency"] == 24.0
+
+
+def test_growth_relative_to_member_first_vs_latest_solves() -> None:
+    s_start = date(2027, 1, 4)
+    s_end = date(2027, 6, 30)
+
+    def run_growth(ratings_list: list[int]) -> dict[str, Any]:
+        subs = [
+            make_sub(i + 1, 8300 + i // 10, f"P{i % 10}", r, ts_ist(2027, 1, 5 + i, 12, 0))
+            for i, r in enumerate(ratings_list)
+        ]
+        return compute_member_metrics(
+            handle="growth_user",
+            member_rating=900,
+            submissions=subs,
+            rating_history=[],
+            season_start=s_start,
+            season_end=s_end,
+            exam_weeks=set(),
+            mock_scores={},
+            scoring=SCORING_CFG,
+            as_of=date(2027, 2, 1),
+        )
+
+    # 15 solves (< 16) -> 0.0
+    assert run_growth([800] * 8 + [1200] * 7)["score"]["growth"] == 0.0
+    # Exactly 16 solves: first 8 = 900, latest 8 = 1100 -> delta = 200 -> 10.0
+    assert run_growth([900] * 8 + [1100] * 8)["score"]["growth"] == 10.0
+    # Large gain (+600) capped at 20.0
+    assert run_growth([800] * 8 + [1400] * 8)["score"]["growth"] == 20.0
+    # Negative gain (-300) clamped to 0.0
+    assert run_growth([1200] * 8 + [900] * 8)["score"]["growth"] == 0.0
+
+
+def test_streaks_keep_old_active_week_rule_and_absent_mock_is_none() -> None:
+    s_start = date(2027, 1, 4)
+    s_end = date(2027, 6, 30)
+    # 3 solves gives partial consistency (24.0) but is NOT an active week for streakWeeks (needs 5 solves or 1 contest).
+    subs = [make_sub(i + 1, 8400, f"P{i}", 900, ts_ist(2027, 1, 5, 12, i)) for i in range(3)]
+    m = compute_member_metrics(
+        handle="no_mock",
+        member_rating=1000,
+        submissions=subs,
+        rating_history=[],
+        season_start=s_start,
+        season_end=s_end,
+        exam_weeks=set(),
+        mock_scores={"other_user": 12.0},
+        scoring=SCORING_CFG,
+        as_of=date(2027, 1, 6),
+    )
+    assert m["streakWeeks"] == 0
+    assert m["score"]["consistency"] == 24.0
+    assert m["score"]["mock"] is None
+    assert m["score"]["total"] == 24.0

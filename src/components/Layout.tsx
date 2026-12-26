@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { SEASON_CONFIG } from '../lib/data';
+import { formatSeasonRangeLabel } from '../lib/ist';
 import { isSafeHttpUrl } from '../lib/url';
 import {
   applyTheme,
@@ -73,7 +74,7 @@ export function Layout() {
             MADE BY YASH CHAUHAN
           </span>
           <span className="text-xs text-[var(--muted)]">
-            GEC Patan · Jan–Jun 2027
+            GEC Patan · {formatSeasonRangeLabel(SEASON_CONFIG.start, SEASON_CONFIG.end)}
           </span>
         </div>
       </div>

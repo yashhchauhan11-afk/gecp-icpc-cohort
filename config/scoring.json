@@ -13,11 +13,13 @@
     "mock": 15
   },
   "targets": {
+    "consistencyWeeklyTarget": 5,
+    "consistencyContestWorth": 2,
     "ratedContests": 10,
     "upsolves": 20,
     "growthDivisor": 400,
-    "growthWindowWeeks": 4,
-    "growthMinSolvesPerSide": 8
+    "growthMinSeasonSolves": 16,
+    "growthSampleSize": 8
   },
   "league": {
     "maxSolvesPerWeek": 10,

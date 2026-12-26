@@ -3,7 +3,11 @@ import { useLocation } from 'react-router-dom';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { PageIntro } from '../components/PageIntro';
 import { SCORING_CONFIG, SEASON_CONFIG } from '../lib/data';
-import { formatShortDateWithYear } from '../lib/ist';
+import {
+  formatShortDateWithYear,
+  getSeasonSelectionMonthLabel,
+  getSeasonSelectionMonthShortLabel,
+} from '../lib/ist';
 import {
   getSelectionDocument,
   parseQuestionsBlock,
@@ -49,13 +53,16 @@ export function SelectionPage() {
   }, [hash]);
 
   const weights = SCORING_CONFIG.weights;
+  const targets = SCORING_CONFIG.targets;
+  const growthMinSolves = targets.growthMinSeasonSolves ?? 16;
+  const growthSampleSize = targets.growthSampleSize ?? 8;
   const contestsWeight = weights.contests + weights.upsolves;
   const scoreBars = [
     {
       label: 'Consistency',
       maxPoints: weights.consistency,
       color: 'var(--balloon-2)',
-      description: 'Share of counted weeks where you hit your weekly practice target.',
+      description: 'Average weekly credit across counted weeks, including part credit.',
     },
     {
       label: 'Contests and upsolves',
@@ -68,13 +75,13 @@ export function SelectionPage() {
       label: 'Difficulty growth',
       maxPoints: weights.growth,
       color: 'var(--balloon-4)',
-      description: 'Gain in your median solved problem rating across the season.',
+      description: `Gain from your first ${growthSampleSize} to latest ${growthSampleSize} season quality solves (needs ${growthMinSolves} solves).`,
     },
     {
       label: 'Mock contests',
       maxPoints: weights.mock,
       color: 'var(--balloon-1)',
-      description: 'Teamwork score from May and June shared-computer practice contests.',
+      description: 'Teamwork score from shared-computer team practice contests (— means not scored yet).',
     },
   ];
 
@@ -90,7 +97,7 @@ export function SelectionPage() {
   return (
     <PageIntro
       title={doc.title}
-      description="Plain guide to weekly practice, season scoring, and July ICPC team selection."
+      description={`Plain guide to weekly practice, season scoring, and ${getSeasonSelectionMonthLabel(SEASON_CONFIG.end)} ICPC team selection.`}
     >
       {doc.updatedOn && (
         <p className="text-xs font-medium text-[var(--muted)]">
@@ -130,7 +137,9 @@ export function SelectionPage() {
                       weekly practice and Saturday virtual contests.
                     </li>
                     <li>
-                      <strong className="font-semibold text-[var(--text)]">Jul 2027:</strong>{' '}
+                      <strong className="font-semibold text-[var(--text)]">
+                        {getSeasonSelectionMonthShortLabel(SEASON_CONFIG.end)}:
+                      </strong>{' '}
                       three-student ICPC teams are formed.
                     </li>
                   </ul>
@@ -195,11 +204,12 @@ export function SelectionPage() {
                       Example, not a real member
                     </p>
                     <p className="max-w-[75ch] text-sm text-[var(--muted)]">
-                      {WORKED_EXAMPLE_INPUTS.countedWeeks} counted weeks with{' '}
-                      {WORKED_EXAMPLE_INPUTS.activeWeeks} active, {WORKED_EXAMPLE_INPUTS.ratedContests}{' '}
-                      rated contests, {WORKED_EXAMPLE_INPUTS.upsolves} upsolves, median rating up by{' '}
-                      {WORKED_EXAMPLE_INPUTS.medianGrowthPoints} points, mock score{' '}
-                      {WORKED_EXAMPLE_INPUTS.mockScore}.
+                      {WORKED_EXAMPLE_INPUTS.countedWeeks} counted weeks ({WORKED_EXAMPLE_INPUTS.fullWeeks}{' '}
+                      full weeks and {WORKED_EXAMPLE_INPUTS.partialWeeks} weeks with{' '}
+                      {WORKED_EXAMPLE_INPUTS.partialWeekSolves} solves), {WORKED_EXAMPLE_INPUTS.ratedContests}{' '}
+                      rated contests, {WORKED_EXAMPLE_INPUTS.upsolves} upsolves, latest{' '}
+                      {growthSampleSize} solves median {WORKED_EXAMPLE_INPUTS.medianGrowthPoints} points
+                      above first {growthSampleSize}, mock score {WORKED_EXAMPLE_INPUTS.mockScore}.
                     </p>
                     <p className="tabular-nums text-sm font-semibold text-[var(--text)]">
                       {example.consistency} + {example.contestsAndUpsolves} + {example.growth} +{' '}

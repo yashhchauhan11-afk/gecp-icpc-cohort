@@ -639,7 +639,11 @@ def load_exam_weeks(path: Path) -> set[date]:
 def load_mock_scores(path: Path) -> dict[str, float]:
     """Load manual mock-chemistry scores keyed by lowercased handle."""
     raw = load_json(path)
-    return {str(k).strip().lower(): float(v) for k, v in raw.items()}
+    return {
+        str(k).strip().lower(): float(v)
+        for k, v in raw.items()
+        if v is not None and not str(k).strip().startswith("_")
+    }
 
 
 _CF_CONTEST_PATH_RE = re.compile(r"^/contest/(\d+)(?:/.*)?$")

@@ -1,7 +1,7 @@
 {
   "generatedAt": "2026-12-19T15:30:00Z",
   "season": {
-    "start": "2027-01-01",
+    "start": "2026-12-21",
     "end": "2027-06-30",
     "weeksCounted": 4
   },
@@ -213,7 +213,7 @@
         "consistency": 0.0,
         "contests": 0.0,
         "growth": 0.0,
-        "mock": 0.0,
+        "mock": null,
         "total": 0.0
       }
     }
