@@ -4,7 +4,7 @@ Read this file fully before every task. If a prompt conflicts with this file, st
 
 ## What this is
 A static portal for the ICPC practice cohort at Government Engineering College Patan (GECP).
-Cohort runs Jan to Jun 2027. ICPC teams are formed in July 2027 from the published scores.
+Cohort runs Dec 2026 to Jun 2027 (dates in `config/season.json`). ICPC teams are formed in July 2027 from the published scores.
 The site shows who is practising, how ICPC works, how to prepare, and who needs teammates.
 Owner: Yash Chauhan.
 
@@ -57,22 +57,25 @@ tests/                    playwright + pytest + fixtures
   meta: { syncOk, failedHandles: [...] } }
 ```
 `balloons` holds rating-band indexes 0 to 5 for the problems solved that week (see Design).
+`score.mock` is a number (0 to 15) or `null` when not scored yet (treated as `0` in `score.total`).
 On any API failure for a member, keep that member's previous values and list the handle in `meta.failedHandles`. Never wipe data.
 
 ## Handle verification
 Member sets their Codeforces profile Organization field to `GECP-ICPC`. Sync reads it with `user.info` (batch all handles in one call, semicolon separated). Once seen, store `verified: true` with the date and never require it again. Unverified handles are never shown. Only the account owner can edit their own profile, so this proves control.
 
 ## Scoring (all constants in `config/scoring.json`, tunable)
-- "This week" league and balloons work for any recent week, including before 2027-01-01. Only the Season score uses season dates.
-- Weeks are Monday to Sunday, IST. Season: 2027-01-01 to 2027-06-30.
+- "This week" league and balloons work for any recent week, including before the season starts. Only the Season score uses season dates.
+- Weeks are Monday to Sunday, IST. Season dates come from `config/season.json` (`2026-12-21` to `2027-06-30`).
 - Quality solve: unique problem, verdict OK, problem rating >= max(800, member current rating minus 200). Unrated problems are ignored. Count at most 10 quality solves per week.
 - Contest played: a rated Codeforces round or the weekly club round (at least one `VIRTUAL` or `CONTESTANT` submission from that round's `weekStart` Monday through the following Wednesday, capped at one club round per IST week).
-- Active week: >= 5 quality solves, or one contest played that week. Weeks in `exam-weeks.json` are removed from the denominator.
-- Consistency (40) = 40 x activeWeeks / countedWeeks.
-- Contests and upsolves (25) = 15 x min(1, contestsPlayed / 10) + 10 x min(1, upsolves / 20). A contest played is a rated Codeforces round or the weekly club round. An upsolve is a quality solve with participantType PRACTICE on a problem from any contest the member played, rated or club.
-- Difficulty growth (20) = 20 x clamp((median rating of quality solves in the latest 4 weeks minus median in the first 4 weeks) / 400, 0, 1). Needs at least 8 solves on each side, otherwise 0.
-- Mock chemistry (15) = value from `config/mock.json`.
-- Weekly league points = min(solves, 10) + 5 per contest played + 2 per upsolve.
+- Weekly credit (Consistency): `credit = min(1, (Q + 2 * C) / 5)`, where `Q` is quality solves counted that week (capped at 10) and `C` is `1` if a rated contest or club round was played that week, else `0`. Weeks in `exam-weeks.json` are excluded from the denominator. Completed season weeks always count in the denominator; the current in-progress week counts only if `credit > 0`. If the denominator is `0`, consistency is `0.0`.
+- Consistency (40) = `40 x (sum of weekly credits) / countedWeeks`.
+- Streaks and badges keep the active-week rule: `>= 5` quality solves or `>= 1` contest played that week (excluding exam weeks for streak breaks).
+- Contests and upsolves (25) = `15 x min(1, contestsPlayed / 10) + 10 x min(1, upsolves / 20)`. A contest played is a rated Codeforces round or the weekly club round. An upsolve is a quality solve with `participantType == PRACTICE` on a problem from any contest the member played, rated or club.
+- Difficulty growth (20) = `20 x clamp((median rating of latest 8 season quality solves minus median of first 8 season quality solves) / 400, 0, 1)`, ordered by first accepted submission time. Needs at least 16 quality solves in the season, otherwise `0`.
+- Mock chemistry (15) = value from `config/mock.json`, or `null` if unscored (treated as `0` in `total`).
+- Weekly league points = `min(solves, 10) + 5 per contest played + 2 per upsolve`.
+- Tie-breakers: Season tab orders by `score.total` descending, total season quality solves descending, `verifiedOn` ascending, then `handle` ascending. Weekly tab orders by weekly `points` descending, total season quality solves descending, `verifiedOn` ascending, then `handle` ascending.
 Scoring must be pure functions with pytest coverage.
 
 ## Design brief

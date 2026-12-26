@@ -435,19 +435,12 @@ def compute_member_metrics(
         season_solves_by_week.setdefault(w, []).append(sub)
 
     counted_weeks = counted_season_weeks(season_start, season_end, exam_weeks, as_of)
-    active_season_weeks = 0
     season_upsolves = 0
     counted_season_solves_by_week: dict[date, list[dict[str, Any]]] = {}
     for w, w_solves in season_solves_by_week.items():
         capped = w_solves[:max_per_week]
         counted_season_solves_by_week[w] = capped
         season_upsolves += sum(1 for s in capped if _is_upsolve(s, participated))
-
-    for w in counted_weeks:
-        w_solve_count = len(counted_season_solves_by_week.get(w, []))
-        w_contest_count = season_contests_by_week.get(w, 0)
-        if w_solve_count >= active_min_solves or w_contest_count >= active_min_contests:
-            active_season_weeks += 1
 
     weights = scoring.get("weights", {})
     w_consistency = float(weights.get("consistency", 40))
@@ -457,15 +450,34 @@ def compute_member_metrics(
     w_mock = float(weights.get("mock", 15))
 
     targets = scoring.get("targets", {})
+    consistency_target = float(targets.get("consistencyWeeklyTarget", active_min_solves or 5))
+    consistency_contest_worth = float(targets.get("consistencyContestWorth", 2))
     t_contests = float(targets.get("ratedContests", 10))
     t_upsolves = float(targets.get("upsolves", 20))
     growth_divisor = float(targets.get("growthDivisor", 400))
-    growth_window = int(targets.get("growthWindowWeeks", 4))
-    growth_min_solves = int(targets.get("growthMinSolvesPerSide", 8))
+    growth_min_season_solves = int(targets.get("growthMinSeasonSolves", 16))
+    growth_sample_size = int(targets.get("growthSampleSize", 8))
+
+    # Consistency with partial weekly credit.
+    # Completed weeks always count in the denominator; the current in-progress week
+    # counts only when the member already has credit > 0 in it.
+    credit_sum = 0.0
+    consistency_denominator = 0
+    in_season_in_progress = as_of <= season_end
+    for w in counted_weeks:
+        q = len(counted_season_solves_by_week.get(w, []))
+        c = 1 if season_contests_by_week.get(w, 0) >= 1 else 0
+        raw_credit = (q + consistency_contest_worth * c) / consistency_target if consistency_target > 0 else 0.0
+        credit = clamp(raw_credit, 0.0, 1.0)
+        is_current_in_progress = in_season_in_progress and w == current_week
+        if is_current_in_progress and credit <= 0.0:
+            continue
+        consistency_denominator += 1
+        credit_sum += credit
 
     consistency_score = (
-        w_consistency * (active_season_weeks / len(counted_weeks))
-        if counted_weeks
+        w_consistency * (credit_sum / consistency_denominator)
+        if consistency_denominator > 0
         else 0.0
     )
 
@@ -474,34 +486,29 @@ def compute_member_metrics(
         + w_upsolves * min(1.0, season_upsolves / t_upsolves)
     )
 
+    # Growth relative to the member: compare first N vs latest N season quality solves
+    # ordered by first accepted submission time.
     growth_score = 0.0
-    if as_of >= season_start:
-        elapsed_all_weeks = season_week_starts(season_start, min(as_of, season_end))
-        if len(elapsed_all_weeks) >= growth_window:
-            first_window = elapsed_all_weeks[:growth_window]
-            latest_window = elapsed_all_weeks[-growth_window:]
-            first_ratings = [
-                int(s["problem"]["rating"])
-                for w in first_window
-                for s in counted_season_solves_by_week.get(w, [])
-            ]
-            latest_ratings = [
-                int(s["problem"]["rating"])
-                for w in latest_window
-                for s in counted_season_solves_by_week.get(w, [])
-            ]
-            if len(first_ratings) >= growth_min_solves and len(latest_ratings) >= growth_min_solves:
-                delta = statistics.median(latest_ratings) - statistics.median(first_ratings)
-                growth_score = w_growth * clamp(delta / growth_divisor, 0.0, 1.0)
+    if as_of >= season_start and len(season_quality_solves) >= growth_min_season_solves:
+        ordered_ratings = [int(s["problem"]["rating"]) for s in season_quality_solves]
+        first_ratings = ordered_ratings[:growth_sample_size]
+        latest_ratings = ordered_ratings[-growth_sample_size:]
+        if first_ratings and latest_ratings:
+            delta = statistics.median(latest_ratings) - statistics.median(first_ratings)
+            growth_score = w_growth * clamp(delta / growth_divisor, 0.0, 1.0)
 
-    raw_mock = float(mock_scores.get(handle.lower(), 0.0))
-    mock_score = clamp(raw_mock, 0.0, w_mock)
+    raw_mock_val = mock_scores.get(handle.lower())
+    if raw_mock_val is None:
+        mock_score: float | None = None
+        mock_for_total = 0.0
+    else:
+        mock_score = round(clamp(float(raw_mock_val), 0.0, w_mock), 2)
+        mock_for_total = mock_score
 
     consistency_score = round(consistency_score, 2)
     contests_score = round(contests_score, 2)
     growth_score = round(growth_score, 2)
-    mock_score = round(mock_score, 2)
-    total_score = round(consistency_score + contests_score + growth_score + mock_score, 2)
+    total_score = round(consistency_score + contests_score + growth_score + mock_for_total, 2)
 
     # Positive/neutral milestone badges only.
     badges: list[str] = ["Verified"]

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import SEASON_CONFIG from '../config/season.json' with { type: 'json' };
+import { getSeasonWeekStarts } from '../src/lib/ist';
 import SAMPLE_DATA from './fixtures/data.sample.json' with { type: 'json' };
 
 async function mockDataJson(page: Page, payload: unknown = SAMPLE_DATA) {
@@ -37,13 +38,13 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     const topSection = page.getByLabel("This week's top 5 scoreboard");
     await expect(topSection.getByLabel('Balloon rating bands')).toBeVisible();
 
-    // Top 5 order: aarav_cp (15), priya_cf (12), dev_patel (10), kabir_mehta (10), meera_joshi (5).
+    // Top 5 order: aarav_cp (15), priya_cf (12), kabir_mehta (10, 8 solves), dev_patel (10, 6 solves), meera_joshi (5).
     const links = topSection.locator('a[href^="/u/"]');
     await expect(links).toHaveCount(5);
     await expect(links.nth(0)).toHaveText('Aarav Patel');
     await expect(links.nth(1)).toHaveText('Priya Shah');
-    await expect(links.nth(2)).toHaveText('Dev Patel');
-    await expect(links.nth(3)).toHaveText('Kabir Mehta');
+    await expect(links.nth(2)).toHaveText('Kabir Mehta');
+    await expect(links.nth(3)).toHaveText('Dev Patel');
     await expect(links.nth(4)).toHaveText('Meera Joshi');
 
     await expect(topSection).not.toContainText('Rohan Shah');
@@ -137,7 +138,10 @@ test.describe('Home, Board, and Profile with fixture data.json', () => {
     await expect(page.getByLabel('Season solve heatmap')).toContainText(
       `${SEASON_CONFIG.start} to ${SEASON_CONFIG.end}`,
     );
-    await expect(page.getByLabel('Season weeks').getByRole('listitem')).toHaveCount(27);
+    const expectedSeasonWeeks = getSeasonWeekStarts(SEASON_CONFIG.start, SEASON_CONFIG.end).length;
+    await expect(page.getByLabel('Season weeks').getByRole('listitem')).toHaveCount(
+      expectedSeasonWeeks,
+    );
 
     expect(consoleErrors).toEqual([]);
   });

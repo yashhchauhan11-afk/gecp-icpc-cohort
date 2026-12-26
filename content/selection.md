@@ -1,6 +1,6 @@
 ---
 title: How selection works
-updatedOn: 2026-12-22
+updatedOn: 2026-12-26
 ---
 
 ## In 30 seconds
@@ -8,7 +8,7 @@ updatedOn: 2026-12-22
 - This is the GECP practice club for coding contests.
 - You solve coding problems each week on Codeforces.
 - Your score is public if you give consent.
-- Teams of three form in July 2027 for ICPC.
+- Teams of three form after the season ends for ICPC.
 - Joining is free and you can leave any time.
 
 ## What is ICPC?
@@ -21,14 +21,15 @@ Follow these main dates for weekly practice, team selection, and contest rounds.
 
 ## Your week
 
-- Solve at least five quality problems or play one rated contest each week.
+Five quality solves, or one contest played, give full credit for the week. Fewer solves give part credit.
+
 - Play the Saturday round using virtual participation.
 - Upsolve the problems you missed afterward to earn extra points.
 - Exam weeks are excluded from your consistency score.
 
 ## How your score is built
 
-Your season score combines four parts out of 100 points. A contest played is a rated Codeforces round or the weekly club round. Played means you made at least one submission in the round during its week.
+Your season score combines four parts out of 100 points. Weekly consistency uses part credit. Growth compares your first 8 and latest 8 solves. A contest played is a rated Codeforces round or the weekly club round. Played means you made at least one submission in the round during its week. Streaks and badges still use five solves or one contest per week.
 
 ## What counts
 
@@ -36,11 +37,13 @@ Your season score combines four parts out of 100 points. A contest played is a r
 - Your handle must stay verified in your Codeforces Organization field.
 - A contest played is a rated Codeforces round or the weekly club round.
 - Played means you made at least one submission in the round during its week.
+- Completed weeks always count for consistency. The current week counts only after you score credit in it.
 - Exam weeks in the club calendar do not lower your consistency score.
+- Growth needs at least 16 quality solves during the season.
 
 ## Mock contests
 
-Organisers run team practice contests in May and June where three students share one computer. They give a teamwork score from 0 to 15 and enter it by hand.
+Organisers run team practice contests before team selection where three students share one computer. They give a teamwork score from 0 to 15 and enter it by hand.
 
 ## How teams are chosen in July
 
@@ -96,7 +99,7 @@ You can ask AI about syntax, translations, or concepts after trying first. Never
 
 ### What if I miss weeks?
 
-Missed weeks lower consistency, though exam weeks are excluded. You can resume weekly practice any time.
+Missed weeks lower consistency, though exam weeks are excluded. Partial solves still earn part credit.
 
 ### What if I cannot find two teammates?
 
@@ -120,6 +123,7 @@ Yes, leaving is always free and simple. Follow the steps on the [privacy page](/
 
 ## Changelog
 
+- **2026-12-26:** Scoring updated: weekly credit is now partial, and growth compares your own first and latest solves.
 - **2026-12-22:** Scores may increase at the next update because club rounds now count.
 - **2026-12-21:** Added honest practice and AI rules.
 - **2026-12-20:** Page published.

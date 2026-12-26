@@ -19,6 +19,7 @@ import {
   formatShortDate,
   getCurrentIstWeekStart,
   getNextWeeklyContest,
+  getSeasonSelectionMonthLabel,
 } from '../lib/ist';
 import { useCohortData } from '../lib/useCohortData';
 
@@ -63,7 +64,7 @@ export function HomePage() {
     <PageIntro
       title="GECP ICPC practice room"
       documentTitle="Home"
-      description="Track weekly Codeforces practice, prepare for ICPC regionals, and find teammates for the July 2027 team selection."
+      description={`Track weekly Codeforces practice, prepare for ICPC regionals, and find teammates for the ${getSeasonSelectionMonthLabel(SEASON_CONFIG.end)} team selection.`}
     >
       <div className="flex flex-wrap items-center gap-3">
         {isPendingCheck ? (

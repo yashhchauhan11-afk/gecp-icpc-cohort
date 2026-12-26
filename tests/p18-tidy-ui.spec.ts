@@ -92,12 +92,12 @@ test.describe('P18 tidy board, grouped balloons, no member dates, and registered
     await page.goto('/');
     const topSection = page.getByLabel("This week's top 5 scoreboard");
     await expect(topSection).toContainText('×N means N problems in that colour.');
-    await expect(topSection.locator('.sr-only').nth(3)).toContainText(
+    await expect(topSection.locator('.sr-only').nth(2)).toContainText(
       'Kabir Mehta: 2 problems rated 800, 2 rated 900 to 1000, 3 rated 1100 to 1200, 1 rated 1300 to 1400.',
     );
 
     // Kabir's row on Home has 4 balloons (not 8) plus ×2, ×2, ×3
-    const kabirRow = topSection.locator('.divide-y > div').nth(3);
+    const kabirRow = topSection.locator('.divide-y > div').nth(2);
     await expect(kabirRow).toContainText('Kabir Mehta');
     await expect(kabirRow.locator('svg')).toHaveCount(4);
     await expect(kabirRow).toContainText('×2');

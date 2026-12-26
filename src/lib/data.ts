@@ -17,7 +17,7 @@ export interface ScoreBreakdown {
   consistency: number;
   contests: number;
   growth: number;
-  mock: number;
+  mock: number | null;
   total: number;
 }
 
@@ -136,8 +136,22 @@ function compareVerifiedOnAsc(a?: string, b?: string): number {
   return left.localeCompare(right);
 }
 
+/** Total quality solves across a member's recorded weeks (sum of weeks[].solves). */
+export function getTotalQualitySolves(member: MemberRecord): number {
+  return member.weeks.reduce((sum, w) => sum + w.solves, 0);
+}
+
+/** Format nullable mock score as "—" when not scored yet. */
+export function formatMockScore(mock: number | null | undefined, withDenominator = false): string {
+  if (mock === null || mock === undefined) {
+    return '—';
+  }
+  return withDenominator ? `${mock.toFixed(1)}/15` : mock.toFixed(1);
+}
+
 /**
  * Rank members for a given IST week: descending by weekly league points,
+ * then descending by total quality solves (sum of weeks[].solves),
  * then ascending by verifiedOn date, then ascending by handle.
  * When minPoints > 0 (e.g. Home top-5), rank reflects the filtered list.
  */
@@ -157,6 +171,10 @@ export function rankWeeklyMembers(
       if (b.points !== a.points) {
         return b.points - a.points;
       }
+      const solvesDiff = getTotalQualitySolves(b.member) - getTotalQualitySolves(a.member);
+      if (solvesDiff !== 0) {
+        return solvesDiff;
+      }
       const verifiedCmp = compareVerifiedOnAsc(a.member.verifiedOn, b.member.verifiedOn);
       if (verifiedCmp !== 0) {
         return verifiedCmp;
@@ -170,12 +188,19 @@ export function rankWeeklyMembers(
   }));
 }
 
-/** Rank members by season total score descending, then verifiedOn ascending, then handle ascending. */
+/**
+ * Rank members by season total score descending, then total quality solves descending,
+ * then verifiedOn ascending, then handle ascending.
+ */
 export function rankSeasonMembers(members: MemberRecord[]): Array<{ rank: number; member: MemberRecord }> {
   return [...members]
     .sort((a, b) => {
       if (b.score.total !== a.score.total) {
         return b.score.total - a.score.total;
+      }
+      const solvesDiff = getTotalQualitySolves(b) - getTotalQualitySolves(a);
+      if (solvesDiff !== 0) {
+        return solvesDiff;
       }
       const verifiedCmp = compareVerifiedOnAsc(a.verifiedOn, b.verifiedOn);
       if (verifiedCmp !== 0) {

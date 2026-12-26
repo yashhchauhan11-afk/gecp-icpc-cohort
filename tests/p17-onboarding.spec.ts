@@ -288,6 +288,9 @@ test.describe('P17 automatic onboarding', () => {
     );
     await page.reload();
 
+    const card = page.getByLabel('Your next steps');
+    await expect(card).toBeVisible();
+
     const sectionOrder = await page
       .locator('#main-content section[aria-label]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
@@ -296,8 +299,6 @@ test.describe('P17 automatic onboarding', () => {
     const top5Idx = sectionOrder.indexOf("This week's top 5 scoreboard");
     expect(nextStepsIdx).toBe(balloonsIdx + 1);
     expect(top5Idx).toBe(nextStepsIdx + 1);
-
-    const card = page.getByLabel('Your next steps');
     await expect(card).toContainText('Not you?');
     await expect(card.getByRole('listitem').nth(0)).toContainText('On the board (done)');
     await expect(card.getByRole('listitem').nth(1)).toContainText('First balloon (not done yet)');

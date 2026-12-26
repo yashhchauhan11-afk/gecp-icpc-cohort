@@ -116,7 +116,10 @@ test.describe('P7 /selection plain-language guide', () => {
     await page.goto('/selection');
     await expect(page).toHaveTitle('How selection works · GECP ICPC Club');
     await expect(page.getByRole('heading', { level: 1, name: 'How selection works' })).toBeVisible();
-    await expect(page.locator('main')).toContainText('Last updated: 2026-12-22');
+    await expect(page.locator('main')).toContainText('Last updated: 2026-12-26');
+    await expect(page.locator('#your-week')).toContainText(
+      'Five quality solves, or one contest played, give full credit for the week. Fewer solves give part credit.',
+    );
     await expect(page.locator('#how-your-score-is-built')).toContainText(
       'A contest played is a rated Codeforces round or the weekly club round.',
     );
@@ -127,7 +130,7 @@ test.describe('P7 /selection plain-language guide', () => {
       'Played means you made at least one submission in the round during its week.',
     );
     await expect(page.locator('#changelog')).toContainText(
-      'Scores may increase at the next update because club rounds now count.',
+      'Scoring updated: weekly credit is now partial, and growth compares your own first and latest solves.',
     );
 
     const expectedHeadings = [

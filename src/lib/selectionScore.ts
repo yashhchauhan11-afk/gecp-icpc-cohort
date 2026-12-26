@@ -7,9 +7,13 @@ export interface ScoringWeights {
 }
 
 export interface ScoringTargets {
+  consistencyWeeklyTarget?: number;
+  consistencyContestWorth?: number;
   ratedContests: number;
   upsolves: number;
   growthDivisor: number;
+  growthMinSeasonSolves?: number;
+  growthSampleSize?: number;
 }
 
 export interface ScoringSpec {
@@ -28,7 +32,9 @@ export interface WorkedExampleBreakdown {
 
 export const WORKED_EXAMPLE_INPUTS = {
   countedWeeks: 20,
-  activeWeeks: 14,
+  fullWeeks: 10,
+  partialWeeks: 10,
+  partialWeekSolves: 2,
   ratedContests: 6,
   upsolves: 10,
   medianGrowthPoints: 200,
@@ -37,7 +43,13 @@ export const WORKED_EXAMPLE_INPUTS = {
 
 export function computeSelectionExample(scoring: ScoringSpec): WorkedExampleBreakdown {
   const { weights, targets } = scoring;
-  const consistency = weights.consistency * (WORKED_EXAMPLE_INPUTS.activeWeeks / WORKED_EXAMPLE_INPUTS.countedWeeks);
+  const weeklyTarget = targets.consistencyWeeklyTarget ?? 5;
+  const fullCredit = WORKED_EXAMPLE_INPUTS.fullWeeks * 1;
+  const partialCredit =
+    WORKED_EXAMPLE_INPUTS.partialWeeks *
+    Math.min(1, WORKED_EXAMPLE_INPUTS.partialWeekSolves / weeklyTarget);
+  const consistency =
+    weights.consistency * ((fullCredit + partialCredit) / WORKED_EXAMPLE_INPUTS.countedWeeks);
   const contestPart =
     weights.contests * Math.min(1, WORKED_EXAMPLE_INPUTS.ratedContests / targets.ratedContests);
   const upsolvePart =
