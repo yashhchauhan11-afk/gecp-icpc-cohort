@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-25T22:37:45Z",
+  "generatedAt": "2026-12-26T14:21:39Z",
   "season": {
     "start": "2026-12-21",
-    "end": "2027-05-30",
+    "end": "2027-06-30",
     "weeksCounted": 1
   },
   "members": [
@@ -35,11 +35,11 @@
         "Founding member"
       ],
       "score": {
-        "consistency": 40.0,
+        "consistency": 32.0,
         "contests": 1.5,
         "growth": 0.0,
-        "mock": 0.0,
-        "total": 41.5
+        "mock": null,
+        "total": 33.5
       }
     },
     {
@@ -70,7 +70,7 @@
         "consistency": 0.0,
         "contests": 0.0,
         "growth": 0.0,
-        "mock": 0.0,
+        "mock": null,
         "total": 0.0
       }
     },
@@ -102,7 +102,7 @@
         "consistency": 0.0,
         "contests": 0.0,
         "growth": 0.0,
-        "mock": 0.0,
+        "mock": null,
         "total": 0.0
       }
     },
@@ -134,11 +134,11 @@
         "Founding member"
       ],
       "score": {
-        "consistency": 0.0,
+        "consistency": 16.0,
         "contests": 0.0,
         "growth": 0.0,
-        "mock": 0.0,
-        "total": 0.0
+        "mock": null,
+        "total": 16.0
       }
     }
   ],
