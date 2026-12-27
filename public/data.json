@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-27T13:14:54Z",
+  "generatedAt": "2026-12-27T21:59:08Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-06-30",
-    "weeksCounted": 1
+    "weeksCounted": 2
   },
   "members": [
     {
@@ -26,6 +26,15 @@
             1
           ],
           "skippedUnrated": 5,
+          "skippedBelowFloor": 0
+        },
+        {
+          "start": "2026-12-28",
+          "solves": 0,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": [],
+          "skippedUnrated": 0,
           "skippedBelowFloor": 0
         }
       ],
@@ -53,7 +62,7 @@
       "maxRating": null,
       "weeks": [
         {
-          "start": "2026-12-21",
+          "start": "2026-12-28",
           "solves": 0,
           "contests": 0,
           "upsolves": 0,
@@ -85,7 +94,7 @@
       "maxRating": null,
       "weeks": [
         {
-          "start": "2026-12-21",
+          "start": "2026-12-28",
           "solves": 0,
           "contests": 0,
           "upsolves": 0,
@@ -126,6 +135,15 @@
             0,
             0
           ],
+          "skippedUnrated": 0,
+          "skippedBelowFloor": 0
+        },
+        {
+          "start": "2026-12-28",
+          "solves": 0,
+          "contests": 0,
+          "upsolves": 0,
+          "balloons": [],
           "skippedUnrated": 0,
           "skippedBelowFloor": 0
         }
