@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T01:37:07Z",
+  "generatedAt": "2026-12-29T14:20:56Z",
   "season": {
     "start": "2026-12-21",
     "end": "2027-06-30",
@@ -35,10 +35,12 @@
         },
         {
           "start": "2026-12-28",
-          "solves": 0,
+          "solves": 1,
           "contests": 0,
           "upsolves": 0,
-          "balloons": [],
+          "balloons": [
+            0
+          ],
           "skippedUnrated": 0,
           "skippedBelowFloor": 0
         }
@@ -50,11 +52,11 @@
         "Founding member"
       ],
       "score": {
-        "consistency": 40.0,
+        "consistency": 24.0,
         "contests": 1.5,
         "growth": 0.0,
         "mock": null,
-        "total": 41.5
+        "total": 25.5
       }
     },
     {
@@ -145,10 +147,11 @@
         },
         {
           "start": "2026-12-28",
-          "solves": 2,
+          "solves": 3,
           "contests": 0,
           "upsolves": 0,
           "balloons": [
+            0,
             0,
             0
           ],
@@ -162,11 +165,11 @@
         "Founding member"
       ],
       "score": {
-        "consistency": 20.0,
+        "consistency": 24.0,
         "contests": 0.0,
         "growth": 0.0,
         "mock": null,
-        "total": 20.0
+        "total": 24.0
       }
     }
   ],
